@@ -93,18 +93,20 @@ class PayDexRepository(
         val p = prefs ?: return AppSettings()
         return AppSettings(
             amoledMode = p.getBoolean("amoled_mode", false),
-            amoledMinimalOutlines = p.getBoolean("amoled_minimal_outlines", false),
+            outlineMode = p.getBoolean("outline_mode", false),
             autoLearnQrNames = p.getBoolean("auto_learn_qr_names", true),
-            hapticsEnabled = p.getBoolean("haptics_enabled", true)
+            hapticsEnabled = p.getBoolean("haptics_enabled", true),
+            setupCompleted = p.getBoolean("setup_completed", false)
         )
     }
 
     fun saveAppSettings(settings: AppSettings) {
         prefs?.edit()
             ?.putBoolean("amoled_mode", settings.amoledMode)
-            ?.putBoolean("amoled_minimal_outlines", settings.amoledMinimalOutlines)
+            ?.putBoolean("outline_mode", settings.outlineMode)
             ?.putBoolean("auto_learn_qr_names", settings.autoLearnQrNames)
             ?.putBoolean("haptics_enabled", settings.hapticsEnabled)
+            ?.putBoolean("setup_completed", settings.setupCompleted)
             ?.apply()
     }
 

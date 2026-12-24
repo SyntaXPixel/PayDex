@@ -19,6 +19,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import com.example.ui.components.FloatingNavPill
+import com.example.ui.components.FloatingScanQrButton
+import com.example.ui.components.NavDestination
 import com.example.ui.components.PayDexMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,6 +66,7 @@ import com.example.ui.screens.ScannerScreen
 import com.example.ui.screens.SelectGroupScreen
 import com.example.ui.screens.SelectIndividualsScreen
 import com.example.ui.screens.SettingsSheet
+import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SplitBreakdownScreen
 import com.example.ui.screens.SplitPaymentScreen
 import com.example.ui.screens.SplitSelectModal
@@ -99,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
             MyApplicationTheme(
                 amoledMode = settings.amoledMode,
-                amoledMinimalOutlines = settings.amoledMinimalOutlines,
+                outlineMode = settings.outlineMode,
                 hapticsEnabled = settings.hapticsEnabled
             ) {
                 PayDexApp(viewModel = viewModel)
@@ -117,21 +121,18 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     val showCreateGroupSheet by viewModel.showCreateGroupSheet.collectAsStateWithLifecycle()
     val showProfileSheet by viewModel.showProfileSheet.collectAsStateWithLifecycle()
     val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
+    val showSetupOverride by viewModel.showSetupOverride.collectAsStateWithLifecycle()
+    val settings by viewModel.appSettings.collectAsStateWithLifecycle()
+    val showSetup = !settings.setupCompleted || showSetupOverride
     val showNotificationsSheet by viewModel.showNotificationsSheet.collectAsStateWithLifecycle()
     val showSwitchPayeeSheet by viewModel.showSwitchPayeeSheet.collectAsStateWithLifecycle()
     val showReceiptViewerModal by viewModel.showReceiptViewerModal.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val rootTabOrder = remember {
-        mapOf(
-            ScreenState.HOME to 0,
-            ScreenState.JOURNAL to 1,
-            ScreenState.PEOPLE to 2,
-            ScreenState.GROUPS to 3
-        )
+    val rootTabs = remember {
+        setOf(ScreenState.HOME, ScreenState.JOURNAL, ScreenState.PEOPLE, ScreenState.GROUPS)
     }
-    val rootTabs = rootTabOrder.keys
     val canvasColor = amoledCanvas()
 
     LaunchedEffect(snackbarMessage) {
@@ -142,7 +143,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     }
 
     // Predictive back / custom navigation backstack handler
-    BackHandler(enabled = currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal) {
+    BackHandler(enabled = !showSetup && (currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal)) {
         viewModel.navigateBack()
     }
 
@@ -180,61 +181,92 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                 .padding(innerPadding)
                 .background(canvasColor)
         ) {
-            AnimatedContent(
-                targetState = currentScreen,
-                transitionSpec = {
-                    val isTabSwitch = initialState in rootTabs && targetState in rootTabs
-                    val isReturningHome = targetState == ScreenState.HOME && initialState !in rootTabs
-                    when {
-                        isTabSwitch -> {
-                            val fromIdx = rootTabOrder[initialState] ?: 0
-                            val toIdx = rootTabOrder[targetState] ?: 0
-                            val dir = if (toIdx >= fromIdx) 1 else -1
-                            (slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { dir * it / 4 } +
-                                fadeIn(tween(220, easing = PayDexMotion.EmphasizedDecel)) +
-                                scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = PayDexMotion.EmphasizedDecel))) togetherWith
-                                (slideOutHorizontally(tween(200, easing = PayDexMotion.AccelerateExit)) { -dir * it / 5 } +
-                                    fadeOut(tween(140, easing = PayDexMotion.AccelerateExit)) +
-                                    scaleOut(targetScale = 0.96f, animationSpec = tween(180)))
+            if (showSetup) {
+                SetupScreen(viewModel = viewModel)
+            } else {
+                AnimatedContent(
+                    targetState = currentScreen,
+                    transitionSpec = {
+                        val isTabSwitch = initialState in rootTabs && targetState in rootTabs
+                        val isReturningHome = targetState == ScreenState.HOME && initialState !in rootTabs
+                        when {
+                            isTabSwitch -> {
+                                (fadeIn(tween(200, easing = PayDexMotion.EmphasizedDecel)) +
+                                    scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = PayDexMotion.EmphasizedDecel))) togetherWith
+                                    fadeOut(tween(130, easing = PayDexMotion.AccelerateExit))
+                            }
+                            isReturningHome || targetState in rootTabs -> {
+                                (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
+                                    slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { -it / 10 }) togetherWith
+                                    (fadeOut(tween(180, easing = PayDexMotion.AccelerateExit)) +
+                                        slideOutHorizontally(tween(200, easing = PayDexMotion.AccelerateExit)) { it / 8 })
+                            }
+                            targetState == ScreenState.SCANNER || targetState == ScreenState.RECORD_CASH || targetState == ScreenState.ENTER_AMOUNT -> {
+                                (fadeIn(tween(260, easing = PayDexMotion.EmphasizedDecel)) +
+                                    slideInVertically(tween(280, easing = PayDexMotion.EmphasizedDecel)) { it / 14 }) togetherWith
+                                    (fadeOut(tween(170, easing = PayDexMotion.AccelerateExit)) +
+                                        scaleOut(targetScale = 0.97f, animationSpec = tween(170)))
+                            }
+                            else -> {
+                                (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
+                                    slideInHorizontally(tween(280, easing = PayDexMotion.EmphasizedDecel)) { it / 9 }) togetherWith
+                                    (fadeOut(tween(160, easing = PayDexMotion.AccelerateExit)) +
+                                        slideOutHorizontally(tween(180, easing = PayDexMotion.AccelerateExit)) { -it / 12 })
+                            }
                         }
-                        isReturningHome || targetState in rootTabs -> {
-                            (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
-                                slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { -it / 10 }) togetherWith
-                                (fadeOut(tween(180, easing = PayDexMotion.AccelerateExit)) +
-                                    slideOutHorizontally(tween(200, easing = PayDexMotion.AccelerateExit)) { it / 8 })
-                        }
-                        targetState == ScreenState.SCANNER || targetState == ScreenState.RECORD_CASH || targetState == ScreenState.ENTER_AMOUNT -> {
-                            (fadeIn(tween(260, easing = PayDexMotion.EmphasizedDecel)) +
-                                slideInVertically(tween(280, easing = PayDexMotion.EmphasizedDecel)) { it / 14 }) togetherWith
-                                (fadeOut(tween(170, easing = PayDexMotion.AccelerateExit)) +
-                                    scaleOut(targetScale = 0.97f, animationSpec = tween(170)))
-                        }
-                        else -> {
-                            (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
-                                slideInHorizontally(tween(280, easing = PayDexMotion.EmphasizedDecel)) { it / 9 }) togetherWith
-                                (fadeOut(tween(160, easing = PayDexMotion.AccelerateExit)) +
-                                    slideOutHorizontally(tween(180, easing = PayDexMotion.AccelerateExit)) { -it / 12 })
-                        }
+                    },
+                    label = "screen_transition"
+                ) { screen ->
+                    when (screen) {
+                        ScreenState.HOME -> HomeScreen(viewModel = viewModel)
+                        ScreenState.SCANNER -> ScannerScreen(viewModel = viewModel)
+                        ScreenState.ENTER_AMOUNT -> EnterAmountScreen(viewModel = viewModel)
+                        ScreenState.RECORD_CASH -> RecordCashScreen(viewModel = viewModel)
+                        ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel)
+                        ScreenState.GROUPS -> GroupsScreen(viewModel = viewModel)
+                        ScreenState.SELECT_GROUP -> SelectGroupScreen(viewModel = viewModel)
+                        ScreenState.SELECT_INDIVIDUALS -> SelectIndividualsScreen(viewModel = viewModel)
+                        ScreenState.SPLIT_PAYMENT -> SplitPaymentScreen(viewModel = viewModel)
+                        ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel)
+                        ScreenState.PAYMENT_DETAIL -> PaymentDetailScreen(viewModel = viewModel)
+                        ScreenState.SPLIT_BREAKDOWN -> SplitBreakdownScreen(viewModel = viewModel)
+                        ScreenState.BENTO_LEDGER -> BentoLedgerScreen(viewModel = viewModel)
+                        ScreenState.PERSON_DETAIL -> PersonDetailScreen(viewModel = viewModel)
+                        ScreenState.GROUP_DETAIL -> GroupDetailScreen(viewModel = viewModel)
                     }
-                },
-                label = "screen_transition"
-            ) { screen ->
-                when (screen) {
-                    ScreenState.HOME -> HomeScreen(viewModel = viewModel)
-                    ScreenState.SCANNER -> ScannerScreen(viewModel = viewModel)
-                    ScreenState.ENTER_AMOUNT -> EnterAmountScreen(viewModel = viewModel)
-                    ScreenState.RECORD_CASH -> RecordCashScreen(viewModel = viewModel)
-                    ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel)
-                    ScreenState.GROUPS -> GroupsScreen(viewModel = viewModel)
-                    ScreenState.SELECT_GROUP -> SelectGroupScreen(viewModel = viewModel)
-                    ScreenState.SELECT_INDIVIDUALS -> SelectIndividualsScreen(viewModel = viewModel)
-                    ScreenState.SPLIT_PAYMENT -> SplitPaymentScreen(viewModel = viewModel)
-                    ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel)
-                    ScreenState.PAYMENT_DETAIL -> PaymentDetailScreen(viewModel = viewModel)
-                    ScreenState.SPLIT_BREAKDOWN -> SplitBreakdownScreen(viewModel = viewModel)
-                    ScreenState.BENTO_LEDGER -> BentoLedgerScreen(viewModel = viewModel)
-                    ScreenState.PERSON_DETAIL -> PersonDetailScreen(viewModel = viewModel)
-                    ScreenState.GROUP_DETAIL -> GroupDetailScreen(viewModel = viewModel)
+                }
+
+                // Persistent floating Scan QR button & bottom nav pill anchored across root tabs
+                AnimatedVisibility(
+                    visible = currentScreen in rootTabs,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(120)),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    val activeDest = when (currentScreen) {
+                        ScreenState.JOURNAL -> NavDestination.JOURNAL
+                        ScreenState.PEOPLE -> NavDestination.PEOPLE
+                        ScreenState.GROUPS -> NavDestination.GROUPS
+                        else -> NavDestination.HOME
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloatingScanQrButton(
+                            onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                        )
+                        FloatingNavPill(
+                            currentDestination = activeDest,
+                            onNavigate = { dest ->
+                                when (dest) {
+                                    NavDestination.HOME -> viewModel.navigateToTab(ScreenState.HOME)
+                                    NavDestination.JOURNAL -> viewModel.navigateToTab(ScreenState.JOURNAL)
+                                    NavDestination.PEOPLE -> viewModel.navigateToTab(ScreenState.PEOPLE)
+                                    NavDestination.GROUPS -> viewModel.navigateToTab(ScreenState.GROUPS)
+                                }
+                            },
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                        )
+                    }
                 }
             }
 

@@ -110,7 +110,8 @@ data class UserProfile(
 
 data class AppSettings(
     val amoledMode: Boolean = false,
-    val amoledMinimalOutlines: Boolean = false,
+    val outlineMode: Boolean = false,
     val autoLearnQrNames: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val setupCompleted: Boolean = false
 )

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import com.example.util.ContactsHelper
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,6 +84,7 @@ import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.PayDexViewModel
+import com.example.util.UpiAppsHelper
 import java.text.DecimalFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +94,8 @@ fun ProfileSettingsSheet(
     modifier: Modifier = Modifier
 ) {
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     var name by remember(profile) { mutableStateOf(profile.name) }
     var upiId by remember(profile) { mutableStateOf(profile.upiId) }
     var defaultApp by remember(profile) { mutableStateOf(profile.defaultApp) }
@@ -205,16 +209,31 @@ fun ProfileSettingsSheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("GPay", "PhonePe", "Paytm", "Amazon", "Cash").forEach { app ->
+                    val appOptions = buildList {
+                        installedApps.forEach { add(it.shortName to it.icon) }
+                        add("Cash" to null)
+                    }
+                    appOptions.forEach { (app, iconBmp) ->
                         val isSel = defaultApp == app
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(if (isSel) PrimaryPurple else SurfaceContainer)
                                 .border(1.dp, if (isSel) PrimaryPurple else OutlineVariant, CircleShape)
                                 .clickable { defaultApp = app }
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            if (iconBmp != null) {
+                                Image(
+                                    bitmap = iconBmp,
+                                    contentDescription = app,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                )
+                            }
                             Text(
                                 text = app,
                                 style = MaterialTheme.typography.labelMedium,

@@ -17,8 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.LocalAmoledMinimal
-import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
@@ -31,16 +30,15 @@ fun ThemedProfileAvatar(
     themeColor: Color = PrimaryPurple,
     testTag: String = "themed_profile_avatar"
 ) {
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
+    val outlineOnly = LocalOutlineMode.current
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (amoled) TrueBlack else themeColor)
+            .background(if (outlineOnly) TrueBlack else themeColor)
             .border(
-                width = if (amoled && !minimal) 1.5.dp else if (amoled) 1.dp else 1.5.dp,
-                color = if (amoled) themeColor.copy(alpha = if (minimal) 0.6f else 1f) else SurfaceWhite.copy(alpha = 0.28f),
+                width = if (outlineOnly) 1.dp else 1.5.dp,
+                color = if (outlineOnly) themeColor.copy(alpha = 0.85f) else SurfaceWhite.copy(alpha = 0.28f),
                 shape = CircleShape
             )
             .clickable(onClick = onClick)
@@ -50,7 +48,7 @@ fun ThemedProfileAvatar(
         Icon(
             imageVector = Icons.Filled.Person,
             contentDescription = "Profile",
-            tint = if (amoled) themeColor else SurfaceWhite,
+            tint = if (outlineOnly) themeColor else SurfaceWhite,
             modifier = Modifier.size(size * 0.58f)
         )
     }

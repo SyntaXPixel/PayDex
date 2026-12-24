@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
@@ -78,11 +81,11 @@ import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.ErrorColor
 import com.example.ui.theme.GreenSettled
 import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OnSurfaceVariant
 import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurple
-import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SecondaryBlue
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
@@ -90,8 +93,9 @@ import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
 import com.example.ui.theme.amoledBorder
-import com.example.ui.theme.amoledSurface
+import com.example.ui.theme.neutralSurface
 import com.example.ui.viewmodel.PayDexViewModel
+import com.example.util.UpiAppsHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,7 +106,9 @@ fun SettingsSheet(
     val context = LocalContext.current
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     val amoled = LocalAmoledMode.current
+    val outlineOnly = LocalOutlineMode.current
     var showClearConfirm by remember { mutableStateOf(false) }
 
     fun hasPerm(perm: String) =
@@ -134,7 +140,7 @@ fun SettingsSheet(
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
             Row(
@@ -150,9 +156,9 @@ fun SettingsSheet(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (amoled) TrueBlack else PrimaryPurple.copy(alpha = 0.2f))
+                            .background(if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.2f))
                             .then(
-                                if (amoled) Modifier.border(1.5.dp, PrimaryPurple, CircleShape) else Modifier
+                                if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape) else Modifier
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -176,13 +182,13 @@ fun SettingsSheet(
                 }
             }
 
-            // 1. Display & AMOLED Pure Black
+            // 1. Display: Pure Black + Outline Mode (simple on/off!)
             SettingsSectionCard(title = "DISPLAY", accent = PrimaryPurple) {
                 SettingsToggleRow(
                     icon = Icons.Filled.Contrast,
                     accent = PrimaryPurple,
-                    title = "AMOLED Pure Black",
-                    subtitle = "#000000 canvas with colored outlines only",
+                    title = "Pure Black",
+                    subtitle = "True #000000 background",
                     checked = settings.amoledMode,
                     onCheckedChange = { viewModel.updateAmoledMode(it) },
                     testTag = "toggle_amoled_mode"
@@ -193,35 +199,20 @@ fun SettingsSheet(
                     enter = fadeIn(tween(180)) + expandVertically(),
                     exit = fadeOut(tween(140)) + shrinkVertically()
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column {
                         HorizontalDivider(
-                            color = OutlineVariant.copy(alpha = 0.25f),
+                            color = OutlineVariant.copy(alpha = 0.22f),
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Outline Style",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = OnSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlineStyleChip(
-                                    label = "Vivid",
-                                    selected = !settings.amoledMinimalOutlines,
-                                    onClick = { viewModel.updateAmoledMinimalOutlines(false) }
-                                )
-                                OutlineStyleChip(
-                                    label = "Minimal",
-                                    selected = settings.amoledMinimalOutlines,
-                                    onClick = { viewModel.updateAmoledMinimalOutlines(true) }
-                                )
-                            }
-                        }
+                        SettingsToggleRow(
+                            icon = Icons.Filled.BorderOuter,
+                            accent = PrimaryPurple,
+                            title = "Outline",
+                            subtitle = "Minimal colored outlines",
+                            checked = settings.outlineMode,
+                            onCheckedChange = { viewModel.updateOutlineMode(it) },
+                            testTag = "toggle_outline_mode"
+                        )
                     }
                 }
             }
@@ -231,39 +222,44 @@ fun SettingsSheet(
                 SettingsToggleRow(
                     icon = Icons.Filled.QrCode2,
                     accent = SecondaryBlue,
-                    title = "Auto-learn QR Payees",
-                    subtitle = "Remember custom names for generic QRs",
+                    title = "Auto-learn QR",
+                    subtitle = "Remember custom names",
                     checked = settings.autoLearnQrNames,
                     onCheckedChange = { viewModel.updateAutoLearnQrNames(it) }
                 )
                 HorizontalDivider(
-                    color = OutlineVariant.copy(alpha = 0.25f),
+                    color = OutlineVariant.copy(alpha = 0.22f),
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
                 SettingsToggleRow(
                     icon = Icons.Filled.Vibration,
                     accent = AmberOwed,
-                    title = "Haptic Feedback",
-                    subtitle = "Subtle tactile response on taps",
+                    title = "Haptics",
+                    subtitle = "Tactile response on taps",
                     checked = settings.hapticsEnabled,
                     onCheckedChange = { viewModel.updateHapticsEnabled(it) }
                 )
             }
 
-            // 3. Default Payment App
-            SettingsSectionCard(title = "DEFAULT PAYMENT APP", accent = GreenSettled) {
+            // 3. Default Payment App (Real Installed UPI Apps + Real Icons)
+            SettingsSectionCard(title = "DEFAULT APP", accent = GreenSettled) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("Cash", "GPay", "PhonePe", "Paytm", "Amazon").forEach { app ->
+                    val appOptions = buildList {
+                        add("Cash" to null)
+                        installedApps.forEach { add(it.shortName to it.icon) }
+                    }
+                    appOptions.forEach { (app, iconBmp) ->
                         val selected = profile.defaultApp == app
                         val bg by animateColorAsState(
                             targetValue = when {
-                                amoled -> TrueBlack
+                                outlineOnly -> TrueBlack
                                 selected -> PrimaryPurple
+                                amoled -> Color(0xFF141414)
                                 else -> SurfaceContainerHigh
                             },
                             animationSpec = tween(PayDexMotion.DURATION_QUICK),
@@ -274,24 +270,38 @@ fun SettingsSheet(
                             shape = CircleShape,
                             color = bg,
                             border = BorderStroke(
-                                width = if (selected && amoled) 1.5.dp else 1.dp,
-                                color = if (selected) PrimaryPurple else OutlineVariant.copy(alpha = 0.4f)
+                                width = 1.dp,
+                                color = if (selected) PrimaryPurple else OutlineVariant.copy(alpha = 0.35f)
                             )
                         ) {
-                            Text(
-                                text = app,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected && !amoled) SurfaceWhite else if (selected) PrimaryPurple else OnSurfaceVariant,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                if (iconBmp != null) {
+                                    Image(
+                                        bitmap = iconBmp,
+                                        contentDescription = app,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                    )
+                                }
+                                Text(
+                                    text = app,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected && !outlineOnly) SurfaceWhite else if (selected) PrimaryPurple else OnSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 4. Permissions
-            SettingsSectionCard(title = "PERMISSIONS", accent = AmberOwed) {
+            // 4. Permissions & Setup
+            SettingsSectionCard(title = "PERMISSIONS & SETUP", accent = AmberOwed) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PermissionRow(Icons.Filled.CameraAlt, "Camera", hasPerm(Manifest.permission.CAMERA)) { openAppSettings() }
                     PermissionRow(Icons.Filled.Mic, "Microphone", hasPerm(Manifest.permission.RECORD_AUDIO)) { openAppSettings() }
@@ -301,6 +311,27 @@ fun SettingsSheet(
                         "Location",
                         hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
                     ) { openAppSettings() }
+
+                    HorizontalDivider(color = OutlineVariant.copy(alpha = 0.22f))
+
+                    Surface(
+                        onClick = { viewModel.openSetup() },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, PrimaryPurple.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.RocketLaunch, contentDescription = "Setup", tint = PrimaryPurple, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("Open Setup", style = MaterialTheme.typography.labelLarge, color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
@@ -313,8 +344,8 @@ fun SettingsSheet(
                     Surface(
                         onClick = { viewModel.exportCsv(context) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (amoled) TrueBlack else GreenSettled.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, GreenSettled.copy(alpha = if (amoled) 0.9f else 0.35f)),
+                        color = if (outlineOnly) TrueBlack else GreenSettled.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, GreenSettled.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
@@ -332,8 +363,8 @@ fun SettingsSheet(
                     Surface(
                         onClick = { showClearConfirm = true },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (amoled) TrueBlack else ErrorColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, ErrorColor.copy(alpha = if (amoled) 0.9f else 0.4f)),
+                        color = if (outlineOnly) TrueBlack else ErrorColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, ErrorColor.copy(alpha = if (outlineOnly) 0.85f else 0.4f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
@@ -382,10 +413,10 @@ private fun SettingsSectionCard(
     accent: Color,
     content: @Composable () -> Unit
 ) {
-    val amoled = LocalAmoledMode.current
+    val outlineOnly = LocalOutlineMode.current
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = amoledSurface(SurfaceContainer),
+        color = neutralSurface(SurfaceContainer),
         border = amoledBorder(accent = accent, normalWidth = 1.dp, normalColor = OutlineVariant.copy(alpha = 0.25f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -396,7 +427,7 @@ private fun SettingsSectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = if (amoled) accent else OnSurfaceVariant,
+                color = if (outlineOnly) accent else OnSurfaceVariant,
                 fontWeight = FontWeight.Bold
             )
             content()
@@ -414,7 +445,7 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String = ""
 ) {
-    val amoled = LocalAmoledMode.current
+    val outlineOnly = LocalOutlineMode.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -433,8 +464,8 @@ private fun SettingsToggleRow(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (amoled) TrueBlack else accent.copy(alpha = 0.16f))
-                    .then(if (amoled) Modifier.border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)) else Modifier),
+                    .background(if (outlineOnly) TrueBlack else accent.copy(alpha = 0.16f))
+                    .then(if (outlineOnly) Modifier.border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
@@ -448,39 +479,14 @@ private fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = if (amoled) accent else SurfaceWhite,
-                checkedTrackColor = if (amoled) TrueBlack else accent,
+                checkedThumbColor = if (outlineOnly) accent else SurfaceWhite,
+                checkedTrackColor = if (outlineOnly) TrueBlack else accent,
                 checkedBorderColor = accent,
                 uncheckedThumbColor = OnSurfaceVariant,
-                uncheckedTrackColor = if (amoled) TrueBlack else SurfaceContainerHigh,
+                uncheckedTrackColor = if (outlineOnly) TrueBlack else SurfaceContainerHigh,
                 uncheckedBorderColor = OutlineVariant
             ),
             modifier = if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier
-        )
-    }
-}
-
-@Composable
-private fun OutlineStyleChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = TrueBlack,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) PrimaryPurple else OutlineVariant.copy(alpha = 0.6f)
-        )
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) PrimaryPurple else OnSurfaceVariant,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
 }
@@ -492,7 +498,7 @@ private fun PermissionRow(
     granted: Boolean,
     onClick: () -> Unit
 ) {
-    val amoled = LocalAmoledMode.current
+    val outlineOnly = LocalOutlineMode.current
     val badgeColor = if (granted) GreenSettled else AmberOwed
     Row(
         modifier = Modifier
@@ -512,8 +518,8 @@ private fun PermissionRow(
         }
         Surface(
             shape = CircleShape,
-            color = if (amoled) TrueBlack else badgeColor.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, badgeColor.copy(alpha = if (amoled) 0.85f else 0.4f))
+            color = if (outlineOnly) TrueBlack else badgeColor.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, badgeColor.copy(alpha = if (outlineOnly) 0.85f else 0.4f))
         ) {
             Text(
                 text = if (granted) "Allowed" else "Enable",

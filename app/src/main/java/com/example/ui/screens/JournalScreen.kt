@@ -86,8 +86,8 @@ import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.amoledCanvas
-import com.example.ui.theme.amoledSurface
-import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.neutralSurface
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.getJournalCardColor
 import com.example.ui.viewmodel.JournalFilter
 import com.example.ui.viewmodel.PayDexViewModel
@@ -161,13 +161,13 @@ fun JournalScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val amoled = LocalAmoledMode.current
+                    val outlineOnly = LocalOutlineMode.current
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(amoledSurface(SurfaceContainer))
-                            .then(if (amoled) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
+                            .background(neutralSurface(SurfaceContainer))
+                            .then(if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
                             .bentoClickable(scaleDown = 0.92f) { viewModel.openSettingsSheet() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -183,8 +183,8 @@ fun JournalScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(amoledSurface(SurfaceContainer))
-                            .then(if (amoled) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
+                            .background(neutralSurface(SurfaceContainer))
+                            .then(if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
                             .bentoClickable(scaleDown = 0.92f) { viewModel.openNotificationsSheet() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -526,24 +526,6 @@ fun JournalScreen(
                 }
             }
         }
-
-        FloatingScanQrButton(
-            onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
-            modifier = Modifier.align(Alignment.BottomEnd)
-        )
-
-        FloatingNavPill(
-            currentDestination = NavDestination.JOURNAL,
-            onNavigate = { dest ->
-                when (dest) {
-                    NavDestination.HOME -> viewModel.navigateToTab(ScreenState.HOME)
-                    NavDestination.JOURNAL -> viewModel.navigateToTab(ScreenState.JOURNAL)
-                    NavDestination.PEOPLE -> viewModel.navigateToTab(ScreenState.PEOPLE)
-                    NavDestination.GROUPS -> viewModel.navigateToTab(ScreenState.GROUPS)
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
     }
 }
 

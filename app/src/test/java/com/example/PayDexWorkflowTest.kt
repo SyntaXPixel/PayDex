@@ -389,16 +389,23 @@ class PayDexWorkflowTest {
         )
 
         assertFalse(viewModel.appSettings.value.amoledMode)
+        assertFalse(viewModel.appSettings.value.outlineMode)
         viewModel.updateAmoledMode(true)
-        viewModel.updateAmoledMinimalOutlines(true)
+        viewModel.updateOutlineMode(true)
         viewModel.updateAutoLearnQrNames(false)
         viewModel.updateHapticsEnabled(false)
+        viewModel.completeSetup("Test", "test@upi", "GPay")
 
         val reloaded = repo.loadAppSettings()
         assertTrue(reloaded.amoledMode)
-        assertTrue(reloaded.amoledMinimalOutlines)
+        assertTrue(reloaded.outlineMode)
         assertFalse(reloaded.autoLearnQrNames)
         assertFalse(reloaded.hapticsEnabled)
+        assertTrue(reloaded.setupCompleted)
+
+        // Turning off Pure Black automatically turns off Outline Mode
+        viewModel.updateAmoledMode(false)
+        assertFalse(viewModel.appSettings.value.outlineMode)
 
         repo.insertTransaction(
             TransactionEntity(

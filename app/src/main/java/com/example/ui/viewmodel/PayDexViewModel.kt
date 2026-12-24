@@ -88,6 +88,7 @@ data class DraftPayment(
     val isPlayingVoice: Boolean = false,
     val receiptUri: String? = null,
     val selectedApp: String = "GPay",
+    val selectedAppPackage: String? = null,
     val isSplit: Boolean = false,
     val splitMode: SplitMode = SplitMode.EQUAL,
     val participants: List<ParticipantShare> = emptyList(),
@@ -181,6 +182,9 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
+
+    private val _showSetupOverride = MutableStateFlow(false)
+    val showSetupOverride: StateFlow<Boolean> = _showSetupOverride.asStateFlow()
 
     private val _showNotificationsSheet = MutableStateFlow(false)
     val showNotificationsSheet: StateFlow<Boolean> = _showNotificationsSheet.asStateFlow()
@@ -599,14 +603,44 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun openSettingsSheet() { _showSettingsSheet.value = true }
     fun closeSettingsSheet() { _showSettingsSheet.value = false }
 
+    fun openSetup() {
+        _showSettingsSheet.value = false
+        _showSetupOverride.value = true
+    }
+
+    fun completeSetup(name: String, upiId: String, defaultApp: String) {
+        val updatedProfile = _userProfile.value.copy(
+            name = name.trim(),
+            upiId = upiId.trim(),
+            defaultApp = defaultApp.ifBlank { "GPay" }
+        )
+        _userProfile.value = updatedProfile
+        repository.saveUserProfile(updatedProfile)
+        _draftPayment.update { it.copy(selectedApp = updatedProfile.defaultApp) }
+        val updatedSettings = _appSettings.value.copy(setupCompleted = true)
+        _appSettings.value = updatedSettings
+        repository.saveAppSettings(updatedSettings)
+        _showSetupOverride.value = false
+    }
+
+    fun skipSetup() {
+        val updatedSettings = _appSettings.value.copy(setupCompleted = true)
+        _appSettings.value = updatedSettings
+        repository.saveAppSettings(updatedSettings)
+        _showSetupOverride.value = false
+    }
+
     fun updateAmoledMode(enabled: Boolean) {
-        val updated = _appSettings.value.copy(amoledMode = enabled)
+        val updated = _appSettings.value.copy(
+            amoledMode = enabled,
+            outlineMode = if (enabled) _appSettings.value.outlineMode else false
+        )
         _appSettings.value = updated
         repository.saveAppSettings(updated)
     }
 
-    fun updateAmoledMinimalOutlines(enabled: Boolean) {
-        val updated = _appSettings.value.copy(amoledMinimalOutlines = enabled)
+    fun updateOutlineMode(enabled: Boolean) {
+        val updated = _appSettings.value.copy(outlineMode = enabled)
         _appSettings.value = updated
         repository.saveAppSettings(updated)
     }
@@ -1300,8 +1334,13 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         _snackbarMessage.value = "Receipt removed"
     }
 
-    fun selectPaymentApp(appName: String) {
-        _draftPayment.update { it.copy(selectedApp = appName) }
+    fun selectPaymentApp(appName: String, packageName: String? = null) {
+        _draftPayment.update {
+            it.copy(
+                selectedApp = appName,
+                selectedAppPackage = packageName
+            )
+        }
     }
 
     // Split setup
@@ -1567,7 +1606,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 payeeName = payeeName,
                 amount = amount,
                 note = note,
-                selectedApp = draft.selectedApp
+                selectedApp = draft.selectedApp,
+                packageName = draft.selectedAppPackage
             )
         }
 
@@ -1583,18 +1623,21 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         payeeName: String,
         amount: Double,
         note: String,
-        selectedApp: String = "GPay"
+        selectedApp: String = "GPay",
+        packageName: String? = null
     ): Boolean {
         val df = DecimalFormat("0.00")
         val uriStr = "upi://pay?pa=${Uri.encode(upiId)}&pn=${Uri.encode(payeeName)}&am=${df.format(amount)}&cu=INR&tn=${Uri.encode(note)}"
+        val resolvedPkg = packageName?.takeIf { it.isNotBlank() } ?: when (selectedApp) {
+            "GPay", "Google Pay" -> "com.google.android.apps.nbu.paisa.user"
+            "PhonePe" -> "com.phonepe.app"
+            "Paytm" -> "net.one97.paytm"
+            "Amazon", "Amazon Pay" -> "in.amazon.mShop.android.shopping"
+            else -> null
+        }
         val specificIntent = Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            when (selectedApp) {
-                "GPay" -> setPackage("com.google.android.apps.nbu.paisa.user")
-                "PhonePe" -> setPackage("com.phonepe.app")
-                "Paytm" -> setPackage("net.one97.paytm")
-                "Amazon" -> setPackage("in.amazon.mShop.android.shopping")
-            }
+            if (resolvedPkg != null) setPackage(resolvedPkg)
         }
 
         return try {

@@ -64,8 +64,8 @@ import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.topographicTexture
 import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.GreenSettled
-import com.example.ui.theme.LocalAmoledMinimal
 import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OnSurfaceVariant
 import com.example.ui.theme.OrangePayment
@@ -82,6 +82,7 @@ import com.example.ui.theme.TrueBlack
 import com.example.ui.theme.amoledBorder
 import com.example.ui.theme.amoledCanvas
 import com.example.ui.theme.amoledSurface
+import com.example.ui.theme.neutralSurface
 import com.example.ui.viewmodel.BentoLedgerType
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
@@ -105,8 +106,7 @@ fun HomeScreen(
 
     val df = DecimalFormat("#,##0")
     val timeFormatter = SimpleDateFormat("MMM d", Locale.getDefault())
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
+    val outlineOnly = LocalOutlineMode.current
 
     Box(
         modifier = modifier
@@ -168,8 +168,8 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(amoledSurface(SurfaceContainer))
-                            .then(if (amoled) Modifier.border(if (minimal) 1.dp else 1.25.dp, OutlineVariant.copy(alpha = if (minimal) 0.55f else 0.9f), CircleShape) else Modifier)
+                            .background(neutralSurface(SurfaceContainer))
+                            .then(if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
                             .bentoClickable(scaleDown = 0.92f) { viewModel.openSettingsSheet() }
                             .testTag("home_settings_button"),
                         contentAlignment = Alignment.Center
@@ -186,8 +186,8 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(amoledSurface(SurfaceContainer))
-                            .then(if (amoled) Modifier.border(if (minimal) 1.dp else 1.25.dp, OutlineVariant.copy(alpha = if (minimal) 0.55f else 0.9f), CircleShape) else Modifier)
+                            .background(neutralSurface(SurfaceContainer))
+                            .then(if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
                             .bentoClickable(scaleDown = 0.92f) { viewModel.openNotificationsSheet() }
                             .testTag("home_notifications_button"),
                         contentAlignment = Alignment.Center
@@ -253,9 +253,9 @@ fun HomeScreen(
                     )
                 }
 
-                // Pending Full-Width Card (M3 Surface with native ripple + spring press + AMOLED outline)
+                // Pending Full-Width Card (M3 Surface with native ripple + spring press; outlines only in Outline Mode)
                 val pendingInteraction = remember { MutableInteractionSource() }
-                val pendingInk = if (amoled) SecondaryBlue else SurfaceWhite
+                val pendingInk = if (outlineOnly) SecondaryBlue else SurfaceWhite
                 Surface(
                     onClick = { viewModel.openBentoLedger(BentoLedgerType.PENDING_DUES) },
                     shape = RoundedCornerShape(24.dp),
@@ -272,7 +272,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (!amoled) Modifier.topographicTexture(Color.White.copy(alpha = 0.14f)) else Modifier)
+                            .then(if (!outlineOnly) Modifier.topographicTexture(Color.White.copy(alpha = 0.14f)) else Modifier)
                             .padding(22.dp),
                         contentAlignment = Alignment.TopStart
                     ) {
@@ -289,8 +289,8 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(if (amoled) TrueBlack else SurfaceWhite.copy(alpha = 0.22f))
-                                        .then(if (amoled) Modifier.border(1.dp, SecondaryBlue.copy(alpha = if (minimal) 0.5f else 0.85f), CircleShape) else Modifier),
+                                        .background(if (outlineOnly) TrueBlack else SurfaceWhite.copy(alpha = 0.22f))
+                                        .then(if (outlineOnly) Modifier.border(1.dp, SecondaryBlue.copy(alpha = 0.7f), CircleShape) else Modifier),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -314,7 +314,7 @@ fun HomeScreen(
                                 AnimatedCountText(
                                     count = pendingCount,
                                     style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
-                                    color = if (amoled) SurfaceWhite else SurfaceWhite
+                                    color = SurfaceWhite
                                 )
                                 Text(
                                     text = "Due",
@@ -421,8 +421,8 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
-                            .background(amoledSurface(SurfaceContainer))
-                            .border(1.dp, OutlineVariant.copy(alpha = if (amoled) 0.55f else 0.28f), RoundedCornerShape(22.dp))
+                            .background(neutralSurface(SurfaceContainer))
+                            .then(if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.65f), RoundedCornerShape(22.dp)) else Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.28f), RoundedCornerShape(22.dp)))
                             .padding(22.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -442,28 +442,28 @@ fun HomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(if (amoled) TrueBlack else PrimaryPurple)
-                                        .then(if (amoled) Modifier.border(if (minimal) 1.dp else 1.5.dp, PrimaryPurple, CircleShape) else Modifier)
+                                        .background(if (outlineOnly) TrueBlack else PrimaryPurple)
+                                        .then(if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape) else Modifier)
                                         .bentoClickable { viewModel.openRecordCashScreen() }
                                         .padding(horizontal = 18.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Add", tint = if (amoled) PrimaryPurple else SurfaceWhite, modifier = Modifier.size(18.dp))
-                                    Text("Add", style = MaterialTheme.typography.labelLarge, color = if (amoled) PrimaryPurple else SurfaceWhite)
+                                    Icon(Icons.Filled.Add, contentDescription = "Add", tint = if (outlineOnly) PrimaryPurple else SurfaceWhite, modifier = Modifier.size(18.dp))
+                                    Text("Add", style = MaterialTheme.typography.labelLarge, color = if (outlineOnly) PrimaryPurple else SurfaceWhite)
                                 }
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(amoledSurface(SurfaceContainerHigh))
-                                        .then(if (amoled) Modifier.border(1.dp, AmberOwed.copy(alpha = if (minimal) 0.55f else 0.9f), CircleShape) else Modifier)
+                                        .background(neutralSurface(SurfaceContainerHigh))
+                                        .then(if (outlineOnly) Modifier.border(1.dp, AmberOwed.copy(alpha = 0.8f), CircleShape) else Modifier)
                                         .bentoClickable { viewModel.navigateTo(ScreenState.SCANNER) }
                                         .padding(horizontal = 18.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan", tint = AmberOwed, modifier = Modifier.size(18.dp))
-                                    Text("Scan", style = MaterialTheme.typography.labelLarge, color = if (amoled) AmberOwed else OnSurface)
+                                    Text("Scan", style = MaterialTheme.typography.labelLarge, color = if (outlineOnly) AmberOwed else OnSurface)
                                 }
                             }
                         }
@@ -538,24 +538,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        FloatingScanQrButton(
-            onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
-            modifier = Modifier.align(Alignment.BottomEnd)
-        )
-
-        FloatingNavPill(
-            currentDestination = NavDestination.HOME,
-            onNavigate = { dest ->
-                when (dest) {
-                    NavDestination.HOME -> viewModel.navigateToTab(ScreenState.HOME)
-                    NavDestination.JOURNAL -> viewModel.navigateToTab(ScreenState.JOURNAL)
-                    NavDestination.PEOPLE -> viewModel.navigateToTab(ScreenState.PEOPLE)
-                    NavDestination.GROUPS -> viewModel.navigateToTab(ScreenState.GROUPS)
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
     }
 }
 
@@ -577,9 +559,8 @@ private fun BentoAmountCard(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
-    val displayInk = if (amoled) backgroundColor else contentColor
+    val outlineOnly = LocalOutlineMode.current
+    val displayInk = if (outlineOnly) backgroundColor else contentColor
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
@@ -591,7 +572,7 @@ private fun BentoAmountCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!amoled) Modifier.topographicTexture(contentColor.copy(alpha = 0.12f)) else Modifier)
+                .then(if (!outlineOnly) Modifier.topographicTexture(contentColor.copy(alpha = 0.12f)) else Modifier)
                 .padding(20.dp),
             contentAlignment = Alignment.TopStart
         ) {
@@ -603,8 +584,8 @@ private fun BentoAmountCard(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(if (amoled) TrueBlack else contentColor.copy(alpha = 0.16f))
-                        .then(if (amoled) Modifier.border(1.dp, backgroundColor.copy(alpha = if (minimal) 0.5f else 0.85f), CircleShape) else Modifier),
+                        .background(if (outlineOnly) TrueBlack else contentColor.copy(alpha = 0.16f))
+                        .then(if (outlineOnly) Modifier.border(1.dp, backgroundColor.copy(alpha = 0.7f), CircleShape) else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -621,12 +602,12 @@ private fun BentoAmountCard(
                             fontSize = statFontSize,
                             fontWeight = FontWeight.Black
                         ),
-                        color = if (amoled) SurfaceWhite else contentColor
+                        color = if (outlineOnly) SurfaceWhite else contentColor
                     )
                     Text(
                         text = labelText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = displayInk.copy(alpha = if (amoled) 0.92f else 0.86f),
+                        color = displayInk.copy(alpha = if (outlineOnly) 0.92f else 0.86f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

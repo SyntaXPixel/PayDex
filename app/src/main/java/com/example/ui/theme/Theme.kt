@@ -14,8 +14,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
+/** True #000000 backgrounds/neutral surfaces without adding outlines. */
 val LocalAmoledMode = staticCompositionLocalOf { false }
-val LocalAmoledMinimal = staticCompositionLocalOf { false }
+
+/** True when Pure Black + Outline Mode are both ON: pure black fill + minimal 1dp colored outlines. */
+val LocalOutlineMode = staticCompositionLocalOf { false }
+
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
 
 val TrueBlack = Color(0xFF000000)
@@ -56,29 +60,30 @@ private val PayDexAmoledColorScheme = PayDexColorScheme.copy(
     surfaceContainerLowest = TrueBlack,
     surfaceContainerLow = TrueBlack,
     surfaceContainer = TrueBlack,
-    surfaceContainerHigh = TrueBlack,
-    surfaceContainerHighest = Color(0xFF0A0A0A)
+    surfaceContainerHigh = Color(0xFF0D0D0D),
+    surfaceContainerHighest = Color(0xFF141414)
 )
 
 @Composable
 fun amoledCanvas(): Color = if (LocalAmoledMode.current) TrueBlack else PureBlack
 
+/** For neutral structural surfaces (top-bar buttons, section containers, dialogs). */
 @Composable
-fun amoledSurface(normalColor: Color): Color = if (LocalAmoledMode.current) TrueBlack else normalColor
+fun neutralSurface(normalColor: Color): Color = if (LocalAmoledMode.current) TrueBlack else normalColor
 
+/** For colored bento cards & CTAs: stays filled in Pure Black, turns #000000 only in Outline Mode. */
+@Composable
+fun amoledSurface(normalColor: Color): Color = if (LocalOutlineMode.current) TrueBlack else normalColor
+
+/** Minimal 1dp colored outline ONLY when Outline Mode is ON. */
 @Composable
 fun amoledBorder(
     accent: Color,
     normalWidth: Dp = 0.dp,
     normalColor: Color = Color.Transparent
 ): BorderStroke? {
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
-    return if (amoled) {
-        BorderStroke(
-            width = if (minimal) 1.dp else 1.5.dp,
-            color = accent.copy(alpha = if (minimal) 0.58f else 0.94f)
-        )
+    return if (LocalOutlineMode.current) {
+        BorderStroke(width = 1.dp, color = accent.copy(alpha = 0.85f))
     } else if (normalWidth > 0.dp) {
         BorderStroke(normalWidth, normalColor)
     } else {
@@ -88,12 +93,12 @@ fun amoledBorder(
 
 @Composable
 fun amoledInk(accent: Color, normalContent: Color): Color =
-    if (LocalAmoledMode.current) accent else normalContent
+    if (LocalOutlineMode.current) accent else normalContent
 
 @Composable
 fun MyApplicationTheme(
     amoledMode: Boolean = false,
-    amoledMinimalOutlines: Boolean = false,
+    outlineMode: Boolean = false,
     hapticsEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -108,9 +113,10 @@ fun MyApplicationTheme(
         }
     }
 
+    val effectiveOutline = amoledMode && outlineMode
     CompositionLocalProvider(
         LocalAmoledMode provides amoledMode,
-        LocalAmoledMinimal provides amoledMinimalOutlines,
+        LocalOutlineMode provides effectiveOutline,
         LocalHapticsEnabled provides hapticsEnabled
     ) {
         MaterialTheme(

@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -128,8 +129,7 @@ import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.ErrorColor
 import com.example.ui.theme.GreenSettled
 import com.example.ui.theme.HankenGrotesk
-import com.example.ui.theme.LocalAmoledMinimal
-import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OnSurfaceVariant
 import com.example.ui.theme.OutlineVariant
@@ -143,10 +143,12 @@ import com.example.ui.theme.TrueBlack
 import com.example.ui.theme.amoledBorder
 import com.example.ui.theme.amoledCanvas
 import com.example.ui.theme.amoledSurface
+import com.example.ui.theme.neutralSurface
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
 import com.example.util.LocationHelper
 import com.example.util.SpeechToTextController
+import com.example.util.UpiAppsHelper
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -179,6 +181,7 @@ fun RecordCashScreen(
 
     val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    val installedUpiApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
 
     val speechFallbackLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -360,8 +363,7 @@ fun RecordCashScreen(
         ).show()
     }
 
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
+    val outlineOnly = LocalOutlineMode.current
 
     Column(
         modifier = modifier
@@ -419,7 +421,7 @@ fun RecordCashScreen(
             // 1. Unified Hero Composer Card: Payee + Big Amount + Status/Split Row
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = amoledSurface(SurfaceContainer),
+                color = neutralSurface(SurfaceContainer),
                 border = amoledBorder(PrimaryPurple, normalWidth = 1.dp, normalColor = OutlineVariant.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -429,7 +431,7 @@ fun RecordCashScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (!amoled) Modifier.topographicTexture(Color.White.copy(alpha = 0.045f)) else Modifier)
+                        .then(if (!outlineOnly) Modifier.topographicTexture(Color.White.copy(alpha = 0.045f)) else Modifier)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -496,13 +498,13 @@ fun RecordCashScreen(
                             FilledIconButton(
                                 onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
                                 colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = if (amoled) TrueBlack else PrimaryPurple,
-                                    contentColor = if (amoled) PrimaryPurple else SurfaceWhite
+                                    containerColor = if (outlineOnly) TrueBlack else PrimaryPurple,
+                                    contentColor = if (outlineOnly) PrimaryPurple else SurfaceWhite
                                 ),
                                 interactionSource = scanInteraction,
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .then(if (amoled) Modifier.border(if (minimal) 1.dp else 1.5.dp, PrimaryPurple, CircleShape) else Modifier)
+                                    .then(if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape) else Modifier)
                                     .m3PressScale(scanInteraction, scaleDown = 0.9f)
                                     .testTag("record_cash_scan_button")
                             ) {
@@ -517,13 +519,13 @@ fun RecordCashScreen(
                             FilledIconButton(
                                 onClick = { viewModel.openSwitchPayeeSheet() },
                                 colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = if (amoled) TrueBlack else AmberOwed,
-                                    contentColor = if (amoled) AmberOwed else PureBlack
+                                    containerColor = if (outlineOnly) TrueBlack else AmberOwed,
+                                    contentColor = if (outlineOnly) AmberOwed else PureBlack
                                 ),
                                 interactionSource = editInteraction,
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .then(if (amoled) Modifier.border(if (minimal) 1.dp else 1.5.dp, AmberOwed, CircleShape) else Modifier)
+                                    .then(if (outlineOnly) Modifier.border(1.dp, AmberOwed, CircleShape) else Modifier)
                                     .m3PressScale(editInteraction, scaleDown = 0.9f)
                                     .testTag("record_cash_edit_button")
                             ) {
@@ -692,7 +694,7 @@ fun RecordCashScreen(
                     val isSel = draft.category.equals(catId, ignoreCase = true)
                     val bg by animateColorAsState(
                         targetValue = when {
-                            amoled -> TrueBlack
+                            outlineOnly -> TrueBlack
                             isSel -> PrimaryPurple
                             else -> SurfaceContainer
                         },
@@ -701,7 +703,7 @@ fun RecordCashScreen(
                     )
                     val fg by animateColorAsState(
                         targetValue = when {
-                            isSel && amoled -> PrimaryPurple
+                            isSel && outlineOnly -> PrimaryPurple
                             isSel -> SurfaceWhite
                             else -> OnSurfaceVariant
                         },
@@ -836,7 +838,7 @@ fun RecordCashScreen(
             ) {
                 val voiceBg by animateColorAsState(
                     targetValue = when {
-                        amoled -> TrueBlack
+                        outlineOnly -> TrueBlack
                         draft.isRecordingVoice -> ErrorColor
                         else -> PrimaryPurple
                     },
@@ -845,7 +847,7 @@ fun RecordCashScreen(
                 )
                 val voiceAccent = if (draft.isRecordingVoice) ErrorColor else PrimaryPurple
                 val voiceFg = when {
-                    amoled -> voiceAccent
+                    outlineOnly -> voiceAccent
                     draft.isRecordingVoice -> SurfaceWhite
                     else -> PureBlack
                 }
@@ -866,7 +868,7 @@ fun RecordCashScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (!amoled) Modifier.topographicTexture(Color.White.copy(alpha = 0.14f)) else Modifier)
+                            .then(if (!outlineOnly) Modifier.topographicTexture(Color.White.copy(alpha = 0.14f)) else Modifier)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -937,7 +939,7 @@ fun RecordCashScreen(
                 }
 
                 val picInteraction = remember { MutableInteractionSource() }
-                val picFg = if (amoled) SecondaryBlue else PureBlack
+                val picFg = if (outlineOnly) SecondaryBlue else PureBlack
                 Surface(
                     onClick = { showPhotoSourceSheet = true },
                     shape = RoundedCornerShape(24.dp),
@@ -953,7 +955,7 @@ fun RecordCashScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (!amoled) Modifier.topographicTexture(Color.White.copy(alpha = 0.14f)) else Modifier)
+                            .then(if (!outlineOnly) Modifier.topographicTexture(Color.White.copy(alpha = 0.14f)) else Modifier)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -1076,45 +1078,33 @@ fun RecordCashScreen(
                     PaymentAppChip(
                         name = "Cash",
                         isSelected = draft.selectedApp == "Cash",
-                        onClick = { viewModel.selectPaymentApp("Cash") },
+                        onClick = { viewModel.selectPaymentApp("Cash", null) },
                         icon = Icons.Filled.Payments
                     )
-                    PaymentAppChip(
-                        name = "GPay",
-                        isSelected = draft.selectedApp == "GPay",
-                        onClick = { viewModel.selectPaymentApp("GPay") },
-                        customBg = SurfaceWhite,
-                        customText = "GPay",
-                        customTextColor = Color(0xFF1A73E8)
-                    )
-                    PaymentAppChip(
-                        name = "PhonePe",
-                        isSelected = draft.selectedApp == "PhonePe",
-                        onClick = { viewModel.selectPaymentApp("PhonePe") },
-                        customBg = Color(0xFF6739B7),
-                        icon = Icons.Filled.AccountBalanceWallet
-                    )
-                    PaymentAppChip(
-                        name = "Paytm",
-                        isSelected = draft.selectedApp == "Paytm",
-                        onClick = { viewModel.selectPaymentApp("Paytm") },
-                        customBg = Color(0xFF002970),
-                        customText = "Paytm"
-                    )
-                    PaymentAppChip(
-                        name = "Amazon",
-                        isSelected = draft.selectedApp == "Amazon",
-                        onClick = { viewModel.selectPaymentApp("Amazon") },
-                        customBg = SurfaceWhite,
-                        customText = "Amz",
-                        customTextColor = PureBlack
-                    )
 
-                    customApps.forEach { appName ->
+                    installedUpiApps.forEach { app ->
+                        PaymentAppChip(
+                            name = app.shortName,
+                            isSelected = draft.selectedAppPackage == app.packageName ||
+                                draft.selectedApp.equals(app.shortName, ignoreCase = true) ||
+                                draft.selectedApp.equals(app.label, ignoreCase = true),
+                            onClick = { viewModel.selectPaymentApp(app.shortName, app.packageName) },
+                            appIconBitmap = app.icon,
+                            customBg = SurfaceContainerHigh,
+                            customText = app.shortName.take(6),
+                            customTextColor = SurfaceWhite
+                        )
+                    }
+
+                    customApps.filter { custom ->
+                        installedUpiApps.none {
+                            it.shortName.equals(custom, ignoreCase = true) || it.label.equals(custom, ignoreCase = true)
+                        }
+                    }.forEach { appName ->
                         PaymentAppChip(
                             name = appName,
                             isSelected = draft.selectedApp == appName,
-                            onClick = { viewModel.selectPaymentApp(appName) },
+                            onClick = { viewModel.selectPaymentApp(appName, null) },
                             customBg = SurfaceContainerHigh,
                             customText = appName.take(6),
                             customTextColor = SurfaceWhite
@@ -1151,7 +1141,7 @@ fun RecordCashScreen(
 
         // Sticky Big Bold Green M3 Button CTA (AMOLED: pure black + green outline + green text)
         val saveInteraction = remember { MutableInteractionSource() }
-        val saveInk = if (amoled) GreenSettled else PureBlack
+        val saveInk = if (outlineOnly) GreenSettled else PureBlack
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1421,10 +1411,10 @@ private fun AddStatusChip(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null
 ) {
-    val amoled = LocalAmoledMode.current
+    val outlineOnly = LocalOutlineMode.current
     val bg by animateColorAsState(
         targetValue = when {
-            amoled -> TrueBlack
+            outlineOnly -> TrueBlack
             selected -> activeColor
             else -> SurfaceContainerHigh
         },
@@ -1433,7 +1423,7 @@ private fun AddStatusChip(
     )
     val fg by animateColorAsState(
         targetValue = when {
-            selected && amoled -> activeColor
+            selected && outlineOnly -> activeColor
             selected -> activeTextColor
             else -> OnSurfaceVariant
         },
@@ -1492,11 +1482,10 @@ private fun AddMetaTile(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val amoled = LocalAmoledMode.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
-        color = amoledSurface(SurfaceContainer),
+        color = neutralSurface(SurfaceContainer),
         border = amoledBorder(iconTint, normalWidth = 1.dp, normalColor = OutlineVariant.copy(alpha = 0.32f)),
         interactionSource = interactionSource,
         modifier = modifier
@@ -1544,6 +1533,7 @@ private fun PaymentAppChip(
     name: String,
     isSelected: Boolean,
     onClick: () -> Unit,
+    appIconBitmap: androidx.compose.ui.graphics.ImageBitmap? = null,
     customBg: Color = SurfaceWhite,
     icon: ImageVector? = null,
     customText: String? = null,
@@ -1556,67 +1546,88 @@ private fun PaymentAppChip(
         label = "app_scale"
     )
 
-    Box(
-        modifier = Modifier
-            .size(64.dp)
-            .scale(scale)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(16.dp),
-            color = customBg,
-            border = BorderStroke(
-                width = if (isSelected) 2.5.dp else 0.dp,
-                color = if (isSelected) PrimaryPurple else Color.Transparent
-            ),
-            interactionSource = interactionSource,
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .size(58.dp)
-                .m3PressScale(interactionSource, scaleDown = 0.92f)
+                .size(62.dp)
+                .scale(scale)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (icon != null) {
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(16.dp),
+                color = customBg,
+                border = BorderStroke(
+                    width = if (isSelected) 2.5.dp else 0.dp,
+                    color = if (isSelected) PrimaryPurple else Color.Transparent
+                ),
+                interactionSource = interactionSource,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .size(56.dp)
+                    .m3PressScale(interactionSource, scaleDown = 0.92f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (appIconBitmap != null) {
+                        Image(
+                            bitmap = appIconBitmap,
+                            contentDescription = name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = name,
+                            tint = if (customBg == SurfaceWhite) PureBlack else SurfaceWhite,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    } else if (customText != null) {
+                        Text(
+                            text = customText,
+                            fontWeight = FontWeight.Black,
+                            color = customTextColor,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSelected,
+                enter = scaleIn(PayDexMotion.SpatialSpring) + fadeIn(),
+                exit = scaleOut(tween(120)) + fadeOut(tween(120)),
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(GreenSettled)
+                        .border(2.dp, PureBlack, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = icon,
-                        contentDescription = name,
-                        tint = if (customBg == SurfaceWhite) PureBlack else SurfaceWhite,
-                        modifier = Modifier.size(28.dp)
-                    )
-                } else if (customText != null) {
-                    Text(
-                        text = customText,
-                        fontWeight = FontWeight.Black,
-                        color = customTextColor,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        softWrap = false
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Selected",
+                        tint = PureBlack,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
         }
-
-        AnimatedVisibility(
-            visible = isSelected,
-            enter = scaleIn(PayDexMotion.SpatialSpring) + fadeIn(),
-            exit = scaleOut(tween(120)) + fadeOut(tween(120)),
-            modifier = Modifier.align(Alignment.TopEnd)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(GreenSettled)
-                    .border(2.dp, PureBlack, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = "Selected",
-                    tint = PureBlack,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-        }
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = if (isSelected) PrimaryPurple else OnSurfaceVariant.copy(alpha = 0.8f),
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 62.dp)
+        )
     }
 }

@@ -40,13 +40,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandYellow
-import com.example.ui.theme.LocalAmoledMinimal
-import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.NavPillWhite
 import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurple
@@ -62,7 +60,8 @@ enum class NavDestination(val index: Int) {
 }
 
 /**
- * Icon-first floating navigation capsule with spring sliding active indicator & AMOLED outline mode.
+ * Icon-first floating navigation capsule with smooth sliding active indicator.
+ * Hoisted at the app root so the pill stays anchored while tab screens animate cleanly.
  */
 @Composable
 fun FloatingNavPill(
@@ -70,8 +69,7 @@ fun FloatingNavPill(
     onNavigate: (NavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
+    val outlineOnly = LocalOutlineMode.current
 
     val items = listOf(
         Triple(NavDestination.HOME, Icons.Filled.Home, "nav_home"),
@@ -81,19 +79,10 @@ fun FloatingNavPill(
     )
 
     val pillBg by animateColorAsState(
-        targetValue = if (amoled) TrueBlack else NavPillWhite,
+        targetValue = if (outlineOnly) TrueBlack else NavPillWhite,
         animationSpec = tween(PayDexMotion.DURATION_QUICK),
         label = "nav_pill_bg"
     )
-    val pillBorder = if (amoled) {
-        Modifier.border(
-            width = if (minimal) 1.dp else 1.25.dp,
-            color = PrimaryPurple.copy(alpha = if (minimal) 0.45f else 0.72f),
-            shape = CircleShape
-        )
-    } else {
-        Modifier
-    }
 
     Box(
         modifier = modifier
@@ -107,7 +96,7 @@ fun FloatingNavPill(
                 .fillMaxWidth(0.92f)
                 .height(60.dp)
                 .then(
-                    if (!amoled) Modifier.shadow(
+                    if (!outlineOnly) Modifier.shadow(
                         elevation = 18.dp,
                         shape = CircleShape,
                         spotColor = Color.Black.copy(alpha = 0.45f),
@@ -116,30 +105,30 @@ fun FloatingNavPill(
                 )
                 .clip(CircleShape)
                 .background(pillBg)
-                .then(pillBorder)
+                .then(
+                    if (outlineOnly) Modifier.border(1.dp, PrimaryPurple.copy(alpha = 0.65f), CircleShape)
+                    else Modifier
+                )
                 .padding(6.dp)
         ) {
             val slotWidth = maxWidth / items.size
             val indicatorOffset by animateDpAsState(
                 targetValue = slotWidth * currentDestination.index,
-                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
                 label = "nav_indicator_offset"
             )
 
-            // Sliding active capsule behind the selected icon (solid purple normally; black + purple outline in AMOLED)
+            // Sliding active capsule behind the selected icon
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(slotWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(if (amoled) TrueBlack else PrimaryPurple)
+                    .background(if (outlineOnly) TrueBlack else PrimaryPurple)
                     .then(
-                        if (amoled) Modifier.border(
-                            width = if (minimal) 1.dp else 1.5.dp,
-                            color = PrimaryPurple.copy(alpha = if (minimal) 0.65f else 1f),
-                            shape = CircleShape
-                        ) else Modifier
+                        if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape)
+                        else Modifier
                     )
             )
 
@@ -153,7 +142,7 @@ fun FloatingNavPill(
                         icon = icon,
                         contentDescription = dest.name.lowercase().replaceFirstChar { it.uppercase() },
                         isSelected = currentDestination == dest,
-                        amoled = amoled,
+                        outlineOnly = outlineOnly,
                         onClick = { onNavigate(dest) },
                         testTag = tag,
                         modifier = Modifier
@@ -168,18 +157,17 @@ fun FloatingNavPill(
 
 /**
  * Floating Scan QR button: vibrant color fill with crisp WHITE QR icon
- * (switches to pure #000000 fill + bold colored outline + white icon in AMOLED mode).
+ * (turns pure #000000 with minimal colored outline + white icon only in Outline Mode).
  */
 @Composable
 fun FloatingScanQrButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val amoled = LocalAmoledMode.current
-    val minimal = LocalAmoledMinimal.current
+    val outlineOnly = LocalOutlineMode.current
 
     val bgColor by animateColorAsState(
-        targetValue = if (amoled) TrueBlack else PrimaryPurple,
+        targetValue = if (outlineOnly) TrueBlack else PrimaryPurple,
         animationSpec = tween(PayDexMotion.DURATION_QUICK),
         label = "scan_fab_bg"
     )
@@ -195,17 +183,12 @@ fun FloatingScanQrButton(
             onClick = onClick,
             shape = CircleShape,
             color = bgColor,
-            border = if (amoled) {
-                BorderStroke(
-                    width = if (minimal) 1.dp else 1.75.dp,
-                    color = BrandYellow.copy(alpha = if (minimal) 0.65f else 1f)
-                )
-            } else null,
-            shadowElevation = if (amoled) 0.dp else 12.dp,
+            border = if (outlineOnly) BorderStroke(1.dp, BrandYellow.copy(alpha = 0.85f)) else null,
+            shadowElevation = if (outlineOnly) 0.dp else 12.dp,
             interactionSource = interactionSource,
             modifier = Modifier
                 .size(58.dp)
-                .m3PressScale(interactionSource, scaleDown = 0.9f)
+                .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .testTag("floating_scan_qr_fab")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -225,27 +208,22 @@ private fun NavPillIconItem(
     icon: ImageVector,
     contentDescription: String,
     isSelected: Boolean,
-    amoled: Boolean,
+    outlineOnly: Boolean,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.16f else 0.94f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
+        targetValue = if (isSelected) 1.08f else 0.96f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "pill_icon_scale"
-    )
-    val liftY by animateFloatAsState(
-        targetValue = if (isSelected) -1.5f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 400f),
-        label = "pill_icon_lift"
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            isSelected && amoled -> PrimaryPurple
+            isSelected && outlineOnly -> PrimaryPurple
             isSelected -> SurfaceWhite
-            amoled -> OutlineVariant.copy(alpha = 0.9f)
-            else -> PureBlack.copy(alpha = 0.68f)
+            outlineOnly -> OutlineVariant.copy(alpha = 0.9f)
+            else -> PureBlack.copy(alpha = 0.72f)
         },
         animationSpec = tween(PayDexMotion.DURATION_QUICK, easing = PayDexMotion.StandardEasing),
         label = "pill_icon_tint"
@@ -254,7 +232,7 @@ private fun NavPillIconItem(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .bentoClickable(scaleDown = 0.88f, onClick = onClick)
+            .bentoClickable(scaleDown = 0.9f, onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
@@ -265,7 +243,6 @@ private fun NavPillIconItem(
             modifier = Modifier
                 .size(24.dp)
                 .scale(scale)
-                .graphicsLayer { translationY = liftY }
         )
     }
 }

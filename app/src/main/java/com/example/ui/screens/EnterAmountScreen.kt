@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,12 +114,13 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
-import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.amoledBorder
 import com.example.ui.theme.amoledCanvas
 import com.example.ui.theme.amoledSurface
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.util.SpeechToTextController
+import com.example.util.UpiAppsHelper
 
 @Composable
 fun EnterAmountScreen(
@@ -128,6 +130,7 @@ fun EnterAmountScreen(
     val context = LocalContext.current
     val draft by viewModel.draftPayment.collectAsStateWithLifecycle()
     val customApps by viewModel.customPaymentApps.collectAsStateWithLifecycle()
+    val installedUpiApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
 
     var showAddAppDialog by remember { mutableStateOf(false) }
     var showPhotoSourceSheet by remember { mutableStateOf(false) }
@@ -266,7 +269,7 @@ fun EnterAmountScreen(
         }
     }
 
-    val amoled = LocalAmoledMode.current
+    val outlineOnly = LocalOutlineMode.current
 
     Box(
         modifier = modifier
@@ -318,15 +321,15 @@ fun EnterAmountScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Receiver Info Header Card (Amber Bento Card - AMOLED: pure black + amber outline)
-            val payeeInk = if (amoled) AmberOwed else PureBlack
+            // Receiver Info Header Card (Amber Bento Card - outlines only in Outline Mode)
+            val payeeInk = if (outlineOnly) AmberOwed else PureBlack
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggeredEntrance(0)
                     .clip(RoundedCornerShape(24.dp))
                     .background(amoledSurface(AmberOwed))
-                    .then(if (amoled) Modifier.border(1.5.dp, AmberOwed, RoundedCornerShape(24.dp)) else Modifier.topographicTexture(Color.Black.copy(alpha = 0.08f)))
+                    .then(if (outlineOnly) Modifier.border(1.dp, AmberOwed, RoundedCornerShape(24.dp)) else Modifier.topographicTexture(Color.Black.copy(alpha = 0.08f)))
                     .bentoClickable(scaleDown = 0.97f) { viewModel.openSwitchPayeeSheet() }
                     .padding(20.dp)
                     .testTag("payee_header_card")
@@ -344,7 +347,7 @@ fun EnterAmountScreen(
                         Text(
                             text = draft.payeeName.ifBlank { "Payee" },
                             style = MaterialTheme.typography.headlineLarge,
-                            color = if (amoled) SurfaceWhite else PureBlack,
+                            color = if (outlineOnly) SurfaceWhite else PureBlack,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -362,8 +365,8 @@ fun EnterAmountScreen(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (amoled) TrueBlack else PureBlack.copy(alpha = 0.14f))
-                            .then(if (amoled) Modifier.border(1.dp, AmberOwed, CircleShape) else Modifier)
+                            .background(if (outlineOnly) TrueBlack else PureBlack.copy(alpha = 0.14f))
+                            .then(if (outlineOnly) Modifier.border(1.dp, AmberOwed, CircleShape) else Modifier)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -805,60 +808,40 @@ fun EnterAmountScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1. GPay (offline-safe native branding)
-                PaymentAppPill(
-                    name = "GPay",
-                    isSelected = draft.selectedApp == "GPay",
-                    onClick = { viewModel.selectPaymentApp("GPay") },
-                    customBg = SurfaceWhite,
-                    customText = "GPay",
-                    customTextColor = Color(0xFF1A73E8)
-                )
+                installedUpiApps.forEach { app ->
+                    PaymentAppPill(
+                        name = app.shortName,
+                        isSelected = draft.selectedAppPackage == app.packageName ||
+                            draft.selectedApp.equals(app.shortName, ignoreCase = true) ||
+                            draft.selectedApp.equals(app.label, ignoreCase = true),
+                        onClick = { viewModel.selectPaymentApp(app.shortName, app.packageName) },
+                        appIconBitmap = app.icon,
+                        customBg = SurfaceContainerHigh,
+                        customText = app.shortName.take(6),
+                        customTextColor = SurfaceWhite
+                    )
+                }
 
-                // 2. PhonePe
-                PaymentAppPill(
-                    name = "PhonePe",
-                    isSelected = draft.selectedApp == "PhonePe",
-                    onClick = { viewModel.selectPaymentApp("PhonePe") },
-                    customBg = Color(0xFF6739B7),
-                    icon = Icons.Filled.AccountBalanceWallet
-                )
-
-                // 3. Paytm
-                PaymentAppPill(
-                    name = "Paytm",
-                    isSelected = draft.selectedApp == "Paytm",
-                    onClick = { viewModel.selectPaymentApp("Paytm") },
-                    customBg = Color(0xFF002970),
-                    customText = "Paytm"
-                )
-
-                // 4. Amazon Pay
-                PaymentAppPill(
-                    name = "Amazon",
-                    isSelected = draft.selectedApp == "Amazon",
-                    onClick = { viewModel.selectPaymentApp("Amazon") },
-                    customBg = SurfaceWhite,
-                    customText = "Amazon",
-                    customTextColor = PureBlack
-                )
-
-                // 5. Cash
+                // Cash
                 PaymentAppPill(
                     name = "Cash",
                     isSelected = draft.selectedApp == "Cash",
-                    onClick = { viewModel.selectPaymentApp("Cash") },
+                    onClick = { viewModel.selectPaymentApp("Cash", null) },
                     customBg = Color(0xFF1F2B16),
                     customText = "Cash",
                     customTextColor = GreenSettled
                 )
 
                 // Custom added apps
-                customApps.forEach { appName ->
+                customApps.filter { custom ->
+                    installedUpiApps.none {
+                        it.shortName.equals(custom, ignoreCase = true) || it.label.equals(custom, ignoreCase = true)
+                    }
+                }.forEach { appName ->
                     PaymentAppPill(
                         name = appName,
                         isSelected = draft.selectedApp == appName,
-                        onClick = { viewModel.selectPaymentApp(appName) },
+                        onClick = { viewModel.selectPaymentApp(appName, null) },
                         customBg = SurfaceContainerHigh,
                         customText = appName.take(6),
                         customTextColor = SurfaceWhite
@@ -888,7 +871,7 @@ fun EnterAmountScreen(
         }
 
         // Sticky Bottom Pay CTA Button
-        val payInk = if (amoled) GreenSettled else PureBlack
+        val payInk = if (outlineOnly) GreenSettled else PureBlack
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -903,7 +886,7 @@ fun EnterAmountScreen(
                     .height(64.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(amoledSurface(GreenSettled))
-                    .then(if (amoled) Modifier.border(1.5.dp, GreenSettled, RoundedCornerShape(24.dp)) else Modifier)
+                    .then(if (outlineOnly) Modifier.border(1.dp, GreenSettled, RoundedCornerShape(24.dp)) else Modifier)
                     .bentoClickable(scaleDown = 0.96f) {
                         if (draft.isRecordingVoice) {
                             viewModel.stopRecordingVoiceNote(context)
@@ -999,70 +982,93 @@ private fun PaymentAppPill(
     name: String,
     isSelected: Boolean,
     onClick: () -> Unit,
+    appIconBitmap: androidx.compose.ui.graphics.ImageBitmap? = null,
     logoUrl: String? = null,
     customBg: Color = SurfaceWhite,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     customText: String? = null,
     customTextColor: Color = SurfaceWhite
 ) {
-    Box(
-        modifier = Modifier
-            .size(66.dp)
-            .clickable(onClick = onClick)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(customBg)
-                .border(
-                    width = if (isSelected) 2.5.dp else 0.dp,
-                    color = if (isSelected) PrimaryPurple else Color.Transparent,
-                    shape = RoundedCornerShape(18.dp)
-                ),
-            contentAlignment = Alignment.Center
+                .size(66.dp)
+                .clickable(onClick = onClick)
         ) {
-            if (logoUrl != null) {
-                AsyncImage(
-                    model = logoUrl,
-                    contentDescription = name,
-                    modifier = Modifier.size(44.dp)
-                )
-            } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = name,
-                    tint = SurfaceWhite,
-                    modifier = Modifier.size(32.dp)
-                )
-            } else if (customText != null) {
-                Text(
-                    text = customText,
-                    fontWeight = FontWeight.Black,
-                    color = customTextColor,
-                    fontSize = 14.sp
-                )
-            }
-        }
-
-        // Selected checkmark badge
-        if (isSelected) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(GreenSettled)
-                    .border(2.dp, PureBlack, CircleShape),
+                    .size(62.dp)
+                    .align(Alignment.BottomStart)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(customBg)
+                    .border(
+                        width = if (isSelected) 2.5.dp else 0.dp,
+                        color = if (isSelected) PrimaryPurple else Color.Transparent,
+                        shape = RoundedCornerShape(18.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = "Selected",
-                    tint = PureBlack,
-                    modifier = Modifier.size(14.dp)
-                )
+                if (appIconBitmap != null) {
+                    Image(
+                        bitmap = appIconBitmap,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (logoUrl != null) {
+                    AsyncImage(
+                        model = logoUrl,
+                        contentDescription = name,
+                        modifier = Modifier.size(44.dp)
+                    )
+                } else if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = name,
+                        tint = SurfaceWhite,
+                        modifier = Modifier.size(32.dp)
+                    )
+                } else if (customText != null) {
+                    Text(
+                        text = customText,
+                        fontWeight = FontWeight.Black,
+                        color = customTextColor,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            // Selected checkmark badge
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(GreenSettled)
+                        .border(2.dp, PureBlack, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Selected",
+                        tint = PureBlack,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = if (isSelected) PrimaryPurple else OnSurfaceVariant.copy(alpha = 0.8f),
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 64.dp)
+        )
     }
 }
