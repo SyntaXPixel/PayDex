@@ -55,6 +55,7 @@ import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.amoledCanvas
 import com.example.ui.viewmodel.PayDexViewModel
 
 @Composable
@@ -80,7 +81,7 @@ fun SelectIndividualsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(amoledCanvas())
     ) {
         Column(
             modifier = Modifier

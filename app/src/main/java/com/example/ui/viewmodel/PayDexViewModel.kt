@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 import java.util.Calendar
+import java.util.UUID
 import kotlin.math.roundToInt
 
 enum class ScreenState {
@@ -65,7 +66,7 @@ enum class JournalFilter {
 }
 
 enum class SplitMode {
-    EQUAL, MANUAL, PERCENT
+    EQUAL, MANUAL, SHARES, PERCENT
 }
 
 enum class PeopleBalanceFilter {
@@ -76,6 +77,8 @@ data class ParticipantShare(
     val contact: ContactItem,
     val shareAmount: Double,
     val percent: Double = 0.0,
+    val shares: Int = 1,
+    val isIncluded: Boolean = true,
     val isCurrentUser: Boolean = false,
     val isSettled: Boolean = false
 )
@@ -1006,7 +1009,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     // Dynamic Contact & Group Persistence in Room
     fun addOrUpdateContact(name: String, upiId: String, phone: String, colorHex: String) {
         val editing = _editingContact.value
-        val id = editing?.id ?: "c_${System.currentTimeMillis()}"
+        val id = editing?.id ?: "c_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
         val initials = name.split(" ")
             .mapNotNull { it.firstOrNull()?.toString() }
             .take(2)
@@ -1048,7 +1051,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _snackbarMessage.value = "Please enter a group name"
             return
         }
-        val newId = "g_${System.currentTimeMillis()}"
+        val newId = "g_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
         val finalIds = if (memberIds.isEmpty()) {
             customContacts.value.take(3).map { it.id }
         } else {
@@ -1392,7 +1395,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
             if (draft.isSplit && draft.participants.isNotEmpty()) {
                 repository.deleteSplitSharesForTransaction(id)
-                val shares = draft.participants.map { p ->
+                val shares = draft.participants.filter { it.isIncluded || it.isCurrentUser }.map { p ->
                     SplitShareEntity(
                         transactionId = id,
                         participantId = p.contact.id,
@@ -1615,6 +1618,38 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
     }
 
+    /**
+     * GPay-style include/exclude toggle: "You" is always locked included and
+     * toggling anyone else immediately auto-adjusts remaining shares.
+     */
+    fun toggleParticipantIncluded(index: Int) {
+        val current = _draftPayment.value.participants.toMutableList()
+        if (index !in current.indices) return
+        val target = current[index]
+        if (target.isCurrentUser) return // "You" cannot be unselected
+
+        val newIncluded = !target.isIncluded
+        current[index] = target.copy(
+            isIncluded = newIncluded,
+            shares = if (newIncluded) target.shares.coerceAtLeast(1) else 0,
+            shareAmount = if (newIncluded) target.shareAmount else 0.0,
+            percent = if (newIncluded) target.percent else 0.0
+        )
+        _draftPayment.update { it.copy(participants = current) }
+        recalculateSplits(forceResetManual = _draftPayment.value.splitMode == SplitMode.MANUAL)
+    }
+
+    fun updateShareCount(index: Int, delta: Int) {
+        val current = _draftPayment.value.participants.toMutableList()
+        if (index !in current.indices) return
+        val target = current[index]
+        if (!target.isIncluded && !target.isCurrentUser) return
+        val next = (target.shares + delta).coerceIn(1, 99)
+        current[index] = target.copy(shares = next)
+        _draftPayment.update { it.copy(participants = current) }
+        recalculateSplits()
+    }
+
     fun toggleIndividualSelection(contactId: String) {
         val current = selectedIndividualIds.value.toMutableSet()
         if (current.contains(contactId)) {
@@ -1652,14 +1687,22 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     }
 
     fun setSplitMode(mode: SplitMode) {
-        _draftPayment.update { it.copy(splitMode = mode) }
+        val current = _draftPayment.value.participants.map { p ->
+            if (p.isIncluded || p.isCurrentUser) {
+                p.copy(shares = if (mode == SplitMode.SHARES) p.shares.coerceAtLeast(1) else p.shares)
+            } else p
+        }
+        _draftPayment.update { it.copy(splitMode = mode, participants = current) }
         recalculateSplits()
     }
 
     fun resetSplitShares() {
-        _draftPayment.update { it.copy(splitMode = SplitMode.EQUAL) }
+        val reset = _draftPayment.value.participants.map {
+            it.copy(isIncluded = true, shares = 1, shareAmount = 0.0, percent = 0.0)
+        }
+        _draftPayment.update { it.copy(splitMode = SplitMode.EQUAL, participants = reset) }
         recalculateSplits()
-        _snackbarMessage.value = "Split shares reset to equal distribution"
+        _snackbarMessage.value = "Split shares reset to equal"
     }
 
     fun updateManualShare(index: Int, newAmountStr: String) {
@@ -1668,8 +1711,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         val total = _draftPayment.value.amountText.toDoubleOrNull() ?: 500.0
         val current = _draftPayment.value.participants.toMutableList()
         if (index in current.indices) {
+            val target = current[index]
+            if (!target.isIncluded && !target.isCurrentUser) return
             val pct = if (total > 0) (amount / total) * 100.0 else 0.0
-            current[index] = current[index].copy(shareAmount = amount, percent = pct)
+            current[index] = target.copy(shareAmount = amount, percent = pct)
             _draftPayment.update { it.copy(participants = current) }
         }
     }
@@ -1680,44 +1725,76 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         val total = _draftPayment.value.amountText.toDoubleOrNull() ?: 500.0
         val current = _draftPayment.value.participants.toMutableList()
         if (index in current.indices) {
+            val target = current[index]
+            if (!target.isIncluded && !target.isCurrentUser) return
             val share = total * (pct / 100.0)
-            current[index] = current[index].copy(shareAmount = share, percent = pct)
+            current[index] = target.copy(shareAmount = share, percent = pct)
             _draftPayment.update { it.copy(participants = current) }
         }
     }
 
-    private fun recalculateSplits() {
-        val total = _draftPayment.value.amountText.toDoubleOrNull() ?: 500.0
+    private fun recalculateSplits(forceResetManual: Boolean = false) {
+        val total = _draftPayment.value.amountText.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 500.0
         val list = _draftPayment.value.participants
         if (list.isEmpty()) return
 
+        val included = list.filter { it.isIncluded || it.isCurrentUser }
+        val count = included.size.coerceAtLeast(1)
+
         when (_draftPayment.value.splitMode) {
             SplitMode.EQUAL -> {
-                val perPerson = total / list.size
-                val equalPct = 100.0 / list.size
-                val updated = list.map { it.copy(shareAmount = perPerson, percent = equalPct) }
+                val perPerson = total / count
+                val equalPct = 100.0 / count
+                val updated = list.map { p ->
+                    if (p.isIncluded || p.isCurrentUser) p.copy(shareAmount = perPerson, percent = equalPct)
+                    else p.copy(shareAmount = 0.0, percent = 0.0)
+                }
+                _draftPayment.update { it.copy(participants = updated) }
+            }
+            SplitMode.SHARES -> {
+                val totalShares = included.sumOf { it.shares.coerceAtLeast(1) }.coerceAtLeast(1)
+                val updated = list.map { p ->
+                    if (p.isIncluded || p.isCurrentUser) {
+                        val s = p.shares.coerceAtLeast(1)
+                        val shareAmt = total * (s.toDouble() / totalShares.toDouble())
+                        val pct = (s.toDouble() / totalShares.toDouble()) * 100.0
+                        p.copy(shares = s, shareAmount = shareAmt, percent = pct)
+                    } else {
+                        p.copy(shares = 0, shareAmount = 0.0, percent = 0.0)
+                    }
+                }
                 _draftPayment.update { it.copy(participants = updated) }
             }
             SplitMode.PERCENT -> {
-                val hasValidPercents = list.any { it.percent > 0.0 }
-                if (!hasValidPercents) {
-                    val equalPct = 100.0 / list.size
-                    val updated = list.map {
-                        it.copy(shareAmount = total * (equalPct / 100.0), percent = equalPct)
+                val activeHasPct = included.any { it.percent > 0.0 }
+                val activePctSum = included.sumOf { it.percent }
+                val shouldRebalance = !activeHasPct || kotlin.math.abs(activePctSum - 100.0) > 0.5
+                if (shouldRebalance && forceResetManual || !activeHasPct) {
+                    val equalPct = 100.0 / count
+                    val updated = list.map { p ->
+                        if (p.isIncluded || p.isCurrentUser) {
+                            p.copy(shareAmount = total * (equalPct / 100.0), percent = equalPct)
+                        } else {
+                            p.copy(shareAmount = 0.0, percent = 0.0)
+                        }
                     }
                     _draftPayment.update { it.copy(participants = updated) }
                 } else {
-                    val updated = list.map {
-                        it.copy(shareAmount = total * (it.percent / 100.0))
+                    val updated = list.map { p ->
+                        if (p.isIncluded || p.isCurrentUser) p.copy(shareAmount = total * (p.percent / 100.0))
+                        else p.copy(shareAmount = 0.0, percent = 0.0)
                     }
                     _draftPayment.update { it.copy(participants = updated) }
                 }
             }
             SplitMode.MANUAL -> {
-                if (list.all { it.shareAmount == 0.0 }) {
-                    val perPerson = total / list.size
-                    val equalPct = 100.0 / list.size
-                    val updated = list.map { it.copy(shareAmount = perPerson, percent = equalPct) }
+                if (forceResetManual || included.all { it.shareAmount == 0.0 }) {
+                    val perPerson = total / count
+                    val equalPct = 100.0 / count
+                    val updated = list.map { p ->
+                        if (p.isIncluded || p.isCurrentUser) p.copy(shareAmount = perPerson, percent = equalPct)
+                        else p.copy(shareAmount = 0.0, percent = 0.0)
+                    }
                     _draftPayment.update { it.copy(participants = updated) }
                 }
             }
@@ -1789,7 +1866,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             )
 
             if (draft.isSplit && draft.participants.isNotEmpty()) {
-                val shares = draft.participants.map { p ->
+                val shares = draft.participants.filter { it.isIncluded || it.isCurrentUser }.map { p ->
                     SplitShareEntity(
                         transactionId = newTxId,
                         participantId = p.contact.id,
@@ -1915,7 +1992,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             )
 
             if (draft.isSplit && draft.participants.isNotEmpty()) {
-                val shares = draft.participants.map { p ->
+                val shares = draft.participants.filter { it.isIncluded || it.isCurrentUser }.map { p ->
                     SplitShareEntity(
                         transactionId = newTxId,
                         participantId = p.contact.id,

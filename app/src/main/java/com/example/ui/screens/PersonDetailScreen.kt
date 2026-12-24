@@ -322,14 +322,21 @@ fun PersonDetailScreen(
                                     )
                                 }
                                 if (netBalance > 0.01) {
-                                    ActionPillButton(
-                                        label = "Nudge",
-                                        icon = Icons.AutoMirrored.Filled.Send,
-                                        bgColor = AmberOwed,
-                                        contentColor = PureBlack,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { viewModel.nudgeContact(context, c, netBalance) }
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(AmberOwed)
+                                            .clickable { viewModel.nudgeContact(context, c, netBalance) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = "Nudge",
+                                            tint = PureBlack,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.components.LocationPickerDialog
 import com.example.ui.components.PayDexMotion
 import com.example.ui.components.PaymentAppsSheet
 import com.example.ui.components.PhotoSourceSheet
@@ -1049,8 +1050,8 @@ fun RecordCashScreen(
                 AddMetaTile(
                     icon = Icons.Filled.LocationOn,
                     iconTint = if (draft.latitude != null) GreenSettled else AmberOwed,
-                    label = if (draft.latitude != null) "GPS" else "Place",
-                    value = draft.location.ifBlank { "Add" },
+                    label = "Place",
+                    value = draft.location.ifBlank { "Pick" },
                     onClick = { showLocationDialog = true },
                     modifier = Modifier.weight(1f).testTag("record_cash_location_button")
                 )
@@ -1180,30 +1181,39 @@ fun RecordCashScreen(
                     if (amt <= 0.0) {
                         viewModel.showToastMessage("Enter amount")
                     } else {
-                        val loc = draft.location.trim()
                         val payee = draft.payeeName.trim().ifBlank { "Expense" }
-                        if (isEditMode) {
-                            viewModel.updateExistingTransaction(
-                                amount = amt,
-                                payeeName = payee,
-                                category = draft.category,
-                                note = draft.note,
-                                location = loc,
-                                timestamp = currentTimestamp,
-                                receiptUri = draft.receiptUri,
-                                paymentApp = draft.selectedApp
-                            )
-                        } else {
-                            viewModel.saveCashTransaction(
-                                amount = amt,
-                                payeeName = payee,
-                                category = draft.category,
-                                note = draft.note,
-                                location = loc,
-                                timestamp = currentTimestamp,
-                                receiptUri = draft.receiptUri,
-                                paymentApp = draft.selectedApp
-                            )
+                        coroutineScope.launch {
+                            var loc = draft.location.trim()
+                            if (loc.isBlank() && draft.latitude == null && LocationHelper.hasPermission(context)) {
+                                val fast = LocationHelper.getFastLocationForSave(context)
+                                if (fast != null) {
+                                    loc = fast.placeName
+                                    viewModel.updateDraftLocationWithCoords(fast.placeName, fast.latitude, fast.longitude)
+                                }
+                            }
+                            if (isEditMode) {
+                                viewModel.updateExistingTransaction(
+                                    amount = amt,
+                                    payeeName = payee,
+                                    category = draft.category,
+                                    note = draft.note,
+                                    location = loc,
+                                    timestamp = currentTimestamp,
+                                    receiptUri = draft.receiptUri,
+                                    paymentApp = draft.selectedApp
+                                )
+                            } else {
+                                viewModel.saveCashTransaction(
+                                    amount = amt,
+                                    payeeName = payee,
+                                    category = draft.category,
+                                    note = draft.note,
+                                    location = loc,
+                                    timestamp = currentTimestamp,
+                                    receiptUri = draft.receiptUri,
+                                    paymentApp = draft.selectedApp
+                                )
+                            }
                         }
                     }
                 },
@@ -1276,120 +1286,15 @@ fun RecordCashScreen(
     }
 
     if (showLocationDialog) {
-        var tempLoc by remember(draft.location) { mutableStateOf(draft.location) }
-        AlertDialog(
-            onDismissRequest = { showLocationDialog = false },
-            title = {
-                Text(
-                    text = "Location",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = OnSurface,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(SurfaceContainerHigh)
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BasicTextField(
-                            value = tempLoc,
-                            onValueChange = { tempLoc = it },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
-                            cursorBrush = SolidColor(PrimaryPurple),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                if (tempLoc.isEmpty()) Text("Place or landmark", color = OnSurfaceVariant.copy(alpha = 0.55f))
-                                inner()
-                            }
-                        )
-                    }
-
-                    FilledTonalButton(
-                        onClick = {
-                            if (LocationHelper.hasPermission(context)) {
-                                triggerLocationLock { place, _, _ ->
-                                    tempLoc = place
-                                }
-                            } else {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }
-                        },
-                        enabled = !isLockingLocation,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = PrimaryPurple.copy(alpha = 0.18f),
-                            contentColor = PrimaryPurple
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isLockingLocation) {
-                            CircularProgressIndicator(
-                                color = PrimaryPurple,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Locking GPS...", fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.MyLocation,
-                                contentDescription = "Lock GPS",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Lock Current Location", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    if (draft.latitude != null && draft.longitude != null) {
-                        Text(
-                            text = String.format(Locale.US, "GPS: %.5f, %.5f", draft.latitude, draft.longitude),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = GreenSettled,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = tempLoc.trim()
-                        if (trimmed.isNotBlank()) {
-                            viewModel.updateDraftLocationWithCoords(
-                                location = trimmed,
-                                latitude = draft.latitude,
-                                longitude = draft.longitude
-                            )
-                        } else {
-                            viewModel.updateDraftLocationWithCoords("", null, null)
-                        }
-                        showLocationDialog = false
-                    }
-                ) {
-                    Text("Set", color = PrimaryPurple, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLocationDialog = false }) {
-                    Text("Cancel", color = OnSurfaceVariant)
-                }
-            },
-            containerColor = SurfaceContainer,
-            shape = RoundedCornerShape(24.dp)
+        LocationPickerDialog(
+            initialPlaceName = draft.location,
+            initialLatitude = draft.latitude,
+            initialLongitude = draft.longitude,
+            onDismiss = { showLocationDialog = false },
+            onSave = { place, lat, lng ->
+                viewModel.updateDraftLocationWithCoords(place, lat, lng)
+                showLocationDialog = false
+            }
         )
     }
 

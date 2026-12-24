@@ -370,32 +370,22 @@ private fun ParticipantBreakdownItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Nudge Button for pending participants
+            // Nudge icon-only button for pending participants
             if (!share.isSettled && !share.isCurrentUser) {
                 Box(
                     modifier = Modifier
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(AmberOwed.copy(alpha = 0.15f))
-                        .clickable(onClick = onNudge)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .background(AmberOwed.copy(alpha = 0.16f))
+                        .clickable(onClick = onNudge),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Nudge",
-                            tint = AmberOwed,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Nudge",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AmberOwed,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Nudge",
+                        tint = AmberOwed,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 

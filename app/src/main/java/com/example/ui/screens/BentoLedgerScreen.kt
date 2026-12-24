@@ -583,20 +583,13 @@ private fun OwedSplitShareCard(
 
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(38.dp)
+                        .clip(CircleShape)
                         .background(AmberOwed.copy(alpha = 0.16f))
                         .clickable(onClick = onNudge),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = AmberOwed, modifier = Modifier.size(14.dp))
-                        Text("Nudge", style = MaterialTheme.typography.labelMedium, color = AmberOwed, fontWeight = FontWeight.Bold)
-                    }
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Nudge", tint = AmberOwed, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -672,20 +665,13 @@ private fun ReceivableTransactionCard(
 
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(38.dp)
+                        .clip(CircleShape)
                         .background(AmberOwed.copy(alpha = 0.16f))
                         .clickable(onClick = onNudge),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = AmberOwed, modifier = Modifier.size(14.dp))
-                        Text("Send Reminder", style = MaterialTheme.typography.labelMedium, color = AmberOwed, fontWeight = FontWeight.Bold)
-                    }
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Nudge", tint = AmberOwed, modifier = Modifier.size(16.dp))
                 }
             }
         }

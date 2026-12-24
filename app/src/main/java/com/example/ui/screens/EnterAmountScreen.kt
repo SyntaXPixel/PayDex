@@ -53,10 +53,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -76,6 +78,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.components.LocationPickerDialog
 import com.example.ui.components.PayDexMotion
 import com.example.ui.components.PaymentAppsSheet
 import com.example.ui.components.PhotoSourceSheet
@@ -102,6 +106,8 @@ import com.example.ui.components.bentoClickable
 import com.example.ui.components.createReceiptPhotoUri
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.topographicTexture
+import com.example.util.LocationHelper
+import kotlinx.coroutines.launch
 import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.ErrorColor
 import com.example.ui.theme.GreenSettled
@@ -137,7 +143,9 @@ fun EnterAmountScreen(
 
     var showAddAppDialog by remember { mutableStateOf(false) }
     var showAllAppsSheet by remember { mutableStateOf(false) }
+    var showLocationPicker by remember { mutableStateOf(false) }
     var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
     var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var customAppName by remember { mutableStateOf("") }
     var isTranscribing by remember { mutableStateOf(false) }
@@ -325,68 +333,80 @@ fun EnterAmountScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Receiver Info Header Card (Amber Bento Card - outlines only in Outline Mode)
+            // Receiver Info Header Card (Matches Add layout: Scan QR + Edit/Switch icon buttons)
             val payeeInk = if (outlineOnly) AmberOwed else PureBlack
-            Box(
+            Surface(
+                onClick = { viewModel.openSwitchPayeeSheet() },
+                shape = RoundedCornerShape(24.dp),
+                color = com.example.ui.theme.neutralSurface(SurfaceContainer),
+                border = amoledBorder(AmberOwed, 1.dp, OutlineVariant.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggeredEntrance(0)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(amoledSurface(AmberOwed))
-                    .then(if (outlineOnly) Modifier.border(1.dp, AmberOwed, RoundedCornerShape(24.dp)) else Modifier.topographicTexture(Color.Black.copy(alpha = 0.08f)))
-                    .bentoClickable(scaleDown = 0.97f) { viewModel.openSwitchPayeeSheet() }
-                    .padding(20.dp)
                     .testTag("payee_header_card")
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 12.dp)
+                            .padding(end = 10.dp)
                     ) {
                         Text(
                             text = draft.payeeName.ifBlank { "Payee" },
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = if (outlineOnly) SurfaceWhite else PureBlack,
-                            fontWeight = FontWeight.Black,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OnSurface,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = draft.payeeUpiId.ifBlank { "UPI ID" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = payeeInk.copy(alpha = 0.85f),
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OnSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (outlineOnly) TrueBlack else PureBlack.copy(alpha = 0.14f))
-                            .then(if (outlineOnly) Modifier.border(1.dp, AmberOwed, CircleShape) else Modifier)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = "Change Payee",
-                            tint = payeeInk,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "Switch",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = payeeInk,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            onClick = { viewModel.navigateTo(com.example.ui.viewmodel.ScreenState.SCANNER) },
+                            shape = CircleShape,
+                            color = if (outlineOnly) TrueBlack else PrimaryPurple,
+                            border = if (outlineOnly) BorderStroke(1.dp, PrimaryPurple) else null,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCodeScanner,
+                                    contentDescription = "Scan QR",
+                                    tint = if (outlineOnly) PrimaryPurple else SurfaceWhite,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = { viewModel.openSwitchPayeeSheet() },
+                            shape = CircleShape,
+                            color = if (outlineOnly) TrueBlack else AmberOwed,
+                            border = if (outlineOnly) BorderStroke(1.dp, AmberOwed) else null,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Switch Payee",
+                                    tint = payeeInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -634,11 +654,11 @@ fun EnterAmountScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Voice Note Card with Live Recording Timer & Playback
+                    // Voice Note Card with Live Recording Timer & Playback (74dp matching Add)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(96.dp)
+                            .height(74.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(if (draft.isRecordingVoice) ErrorColor else PrimaryPurple)
                             .topographicTexture(Color.White.copy(alpha = 0.12f))
@@ -716,11 +736,11 @@ fun EnterAmountScreen(
                         }
                     }
 
-                    // Add Pic Card
+                    // Add Pic Card (74dp matching Add)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(96.dp)
+                            .height(74.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(SecondaryBlue)
                             .topographicTexture(Color.White.copy(alpha = 0.12f))
@@ -794,7 +814,51 @@ fun EnterAmountScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Place Picker Tile (opens PayDex themed in-app map picker)
+            Surface(
+                onClick = { showLocationPicker = true },
+                shape = RoundedCornerShape(20.dp),
+                color = com.example.ui.theme.neutralSurface(SurfaceContainer),
+                border = amoledBorder(if (draft.latitude != null) GreenSettled else AmberOwed, 1.dp, OutlineVariant.copy(alpha = 0.32f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = "Place",
+                            tint = if (draft.latitude != null) GreenSettled else AmberOwed,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = draft.location.ifBlank { "Pick place on map" },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (draft.location.isBlank()) OnSurfaceVariant else OnSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = if (draft.latitude != null) "Edit" else "Map",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PrimaryPurple,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Select Payment App Carousel
             Row(
@@ -917,7 +981,15 @@ fun EnterAmountScreen(
                         if (draft.isRecordingVoice) {
                             viewModel.stopRecordingVoiceNote(context)
                         }
-                        viewModel.executePayment(context)
+                        coroutineScope.launch {
+                            if (draft.location.isBlank() && draft.latitude == null && LocationHelper.hasPermission(context)) {
+                                val fast = LocationHelper.getFastLocationForSave(context)
+                                if (fast != null) {
+                                    viewModel.updateDraftLocationWithCoords(fast.placeName, fast.latitude, fast.longitude)
+                                }
+                            }
+                            viewModel.executePayment(context)
+                        }
                     }
                     .padding(horizontal = 28.dp)
                     .testTag("pay_action_button"),
@@ -937,6 +1009,19 @@ fun EnterAmountScreen(
                     modifier = Modifier.size(28.dp)
                 )
             }
+        }
+
+        if (showLocationPicker) {
+            LocationPickerDialog(
+                initialPlaceName = draft.location,
+                initialLatitude = draft.latitude,
+                initialLongitude = draft.longitude,
+                onDismiss = { showLocationPicker = false },
+                onSave = { place, lat, lng ->
+                    viewModel.updateDraftLocationWithCoords(place, lat, lng)
+                    showLocationPicker = false
+                }
+            )
         }
 
         if (showPhotoSourceSheet) {

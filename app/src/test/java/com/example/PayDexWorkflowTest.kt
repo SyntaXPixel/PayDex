@@ -522,4 +522,59 @@ class PayDexWorkflowTest {
 
         jobs.forEach { it.cancel() }
     }
+
+    @Test
+    fun gpayStyleSplitAutoAdjustsLocksYouAndSupportsShares() = runTest(testDispatcher) {
+        val jobs = listOf(
+            launch { viewModel.customContacts.collect {} },
+            launch { viewModel.allTransactions.collect {} },
+            launch { viewModel.allSplitShares.collect {} }
+        )
+
+        viewModel.addOrUpdateContact("A", "a@upi", "", "#7B5CF5")
+        viewModel.addOrUpdateContact("B", "b@upi", "", "#2B9BE8")
+        awaitUntil { viewModel.customContacts.value.size == 2 }
+
+        viewModel.openRecordCashScreen()
+        viewModel.updateDraftAmount("600")
+        viewModel.selectedIndividualIds.value = viewModel.customContacts.value.map { it.id }.toSet()
+        viewModel.confirmIndividualsForSplit()
+
+        // 3 participants initially: A (200), B (200), You (200)
+        assertEquals(3, viewModel.draftPayment.value.participants.size)
+        assertEquals(200.0, viewModel.draftPayment.value.participants.first().shareAmount, 0.01)
+
+        // Unselecting "You" is ignored (locked ON)
+        val youIndex = viewModel.draftPayment.value.participants.indexOfFirst { it.isCurrentUser }
+        viewModel.toggleParticipantIncluded(youIndex)
+        assertTrue(viewModel.draftPayment.value.participants[youIndex].isIncluded)
+
+        // Unselecting A auto-adjusts B and You to 300 each
+        val aIndex = viewModel.draftPayment.value.participants.indexOfFirst { !it.isCurrentUser }
+        viewModel.toggleParticipantIncluded(aIndex)
+        assertFalse(viewModel.draftPayment.value.participants[aIndex].isIncluded)
+        assertEquals(0.0, viewModel.draftPayment.value.participants[aIndex].shareAmount, 0.01)
+        assertEquals(300.0, viewModel.draftPayment.value.participants[youIndex].shareAmount, 0.01)
+
+        // Re-include A and test Shares mode (A=2, B=1, You=1 => 300, 150, 150)
+        viewModel.toggleParticipantIncluded(aIndex)
+        viewModel.setSplitMode(com.example.ui.viewmodel.SplitMode.SHARES)
+        viewModel.updateShareCount(aIndex, +1)
+        assertEquals(2, viewModel.draftPayment.value.participants[aIndex].shares)
+        assertEquals(300.0, viewModel.draftPayment.value.participants[aIndex].shareAmount, 0.01)
+        assertEquals(150.0, viewModel.draftPayment.value.participants[youIndex].shareAmount, 0.01)
+
+        // Unselect B => only A (2 shares = 400) and You (1 share = 200) are saved to Room
+        val bIndex = viewModel.draftPayment.value.participants.indexOfFirst { !it.isCurrentUser && it.contact.id != viewModel.draftPayment.value.participants[aIndex].contact.id }
+        viewModel.toggleParticipantIncluded(bIndex)
+        assertEquals(400.0, viewModel.draftPayment.value.participants[aIndex].shareAmount, 0.01)
+        assertEquals(200.0, viewModel.draftPayment.value.participants[youIndex].shareAmount, 0.01)
+
+        viewModel.confirmSplit()
+        viewModel.saveCashTransaction(600.0, "Cafe", "Food & Drink", "", "Pune", System.currentTimeMillis())
+        awaitUntil { viewModel.allSplitShares.value.size == 2 }
+        assertEquals(2, viewModel.allSplitShares.value.size)
+
+        jobs.forEach { it.cancel() }
+    }
 }
