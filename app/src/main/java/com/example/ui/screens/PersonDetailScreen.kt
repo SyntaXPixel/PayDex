@@ -278,7 +278,7 @@ fun PersonDetailScreen(
                                         text = if (abs(netBalance) < 0.01) "Settled" else "₹${df.format(abs(netBalance))}",
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = when {
-                                            netBalance > 0.01 -> GreenSettled
+                                            netBalance > 0.01 -> SoftSageText
                                             netBalance < -0.01 -> AmberOwed
                                             else -> OnSurfaceVariant
                                         },
@@ -377,7 +377,7 @@ fun PersonDetailScreen(
                                 Text(
                                     text = if (share.isSettled) "Settled share" else "Pending recovery",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (share.isSettled) GreenSettled else AmberOwed
+                                    color = if (share.isSettled) SoftSageText else AmberOwed
                                 )
                             }
 
@@ -388,7 +388,7 @@ fun PersonDetailScreen(
                                 Text(
                                     text = "₹${df.format(share.shareAmount)}",
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = if (share.isSettled) GreenSettled else PrimaryPurple,
+                                    color = if (share.isSettled) SoftSageText else PrimaryPurple,
                                     fontWeight = FontWeight.Black
                                 )
                                 Box(
@@ -477,7 +477,7 @@ fun PersonDetailScreen(
                                     text = "₹${df.format(tx.amount)}",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = when {
-                                        tx.isSettled -> GreenSettled
+                                        tx.isSettled -> SoftSageText
                                         tx.isOwedToUser -> PrimaryPurple
                                         else -> AmberOwed
                                     },
@@ -496,8 +496,8 @@ fun PersonDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(12.dp))
-                                            Text("Mark Settled", style = MaterialTheme.typography.labelSmall, color = GreenSettled, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = SoftSageText, modifier = Modifier.size(12.dp))
+                                            Text("Mark Settled", style = MaterialTheme.typography.labelSmall, color = SoftSageText, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }

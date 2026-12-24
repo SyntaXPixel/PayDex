@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,7 +17,9 @@ import androidx.compose.foundation.clickable
 import com.example.ui.components.LocationPreviewCard
 import com.example.ui.components.LocationViewerDialog
 import com.example.ui.components.PayDexMotion
+import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.bentoClickable
+import com.example.ui.components.createReceiptPhotoUri
 import com.example.ui.components.staggeredEntrance
 import com.example.util.LocationHelper
 import androidx.compose.foundation.layout.Arrangement
@@ -134,6 +140,10 @@ fun PaymentDetailScreen(
 
     var showIndividualsList by remember { mutableStateOf(false) }
     var showLocationViewer by remember { mutableStateOf(false) }
+    var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val context = LocalContext.current
 
     val receiptPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -143,7 +153,34 @@ fun PaymentDetailScreen(
         }
     }
 
-    val context = LocalContext.current
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            viewModel.attachReceiptToSelectedTransaction(uri.toString())
+        }
+        pendingCameraUri = null
+    }
+
+    fun launchCameraForReceipt() {
+        try {
+            val uri = createReceiptPhotoUri(context)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingCameraUri = null
+            viewModel.showToastMessage("Could not open camera")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCameraForReceipt()
+        else viewModel.showToastMessage("Camera permission required")
+    }
+
     val df = DecimalFormat("#,##0")
     val dateFormat = SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault())
     val tx = transaction
@@ -689,14 +726,6 @@ fun PaymentDetailScreen(
                                 viewModel.openEditInRecordCash(tx)
                             }
                         },
-                        onOpenMapIconClick = {
-                            LocationHelper.openInExternalMap(
-                                context = context,
-                                lat = tx.latitude,
-                                lng = tx.longitude,
-                                label = tx.location.ifBlank { tx.payeeName }
-                            )
-                        },
                         modifier = Modifier.weight(1.3f)
                     )
                 }
@@ -824,22 +853,13 @@ fun PaymentDetailScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Settlement Status Action Card for Non-Split Transactions
+                // Settlement Status Action Card for Non-Split Transactions (Solid filled high-contrast pills)
                 if (tx.transactionType != "SPLIT") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
                             .background(SurfaceContainer)
-                            .border(
-                                1.dp,
-                                when {
-                                    tx.isSettled -> GreenSettled.copy(alpha = 0.35f)
-                                    tx.isOwedToUser -> BrandPurple.copy(alpha = 0.45f)
-                                    else -> AmberOwed.copy(alpha = 0.45f)
-                                },
-                                RoundedCornerShape(24.dp)
-                            )
                             .padding(18.dp)
                             .testTag("detail_settlement_card")
                     ) {
@@ -850,38 +870,67 @@ fun PaymentDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(GreenSettled)
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(18.dp))
                                     Text(
                                         text = "Settled",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = GreenSettled,
-                                        fontWeight = FontWeight.Bold
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = PureBlack,
+                                        fontWeight = FontWeight.Black
                                     )
                                 }
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(SurfaceContainerHigh)
+                                        .background(AmberOwed)
                                         .clickable { viewModel.toggleTransactionSettled(tx) }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Icon(Icons.Filled.Replay, contentDescription = "Reopen", tint = OnSurfaceVariant, modifier = Modifier.size(14.dp))
-                                    Text("Mark Pending", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Filled.Replay, contentDescription = "Reopen", tint = PureBlack, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = "Mark Pending",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PureBlack,
+                                        fontWeight = FontWeight.Black
+                                    )
                                 }
                             }
                         } else if (tx.isOwedToUser) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    text = "Pending Receivable • ${tx.payeeName} owes you ₹${df.format(tx.amount)}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OnSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${tx.payeeName} owes you ₹${df.format(tx.amount)}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(AmberOwed)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Pending",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PureBlack,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -889,65 +938,88 @@ fun PaymentDetailScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .height(44.dp)
+                                            .clip(CircleShape)
                                             .background(GreenSettled)
                                             .clickable { viewModel.toggleTransactionSettled(tx) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
-                                            Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(17.dp))
+                                            Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
                                         }
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .size(42.dp)
+                                            .size(44.dp)
                                             .clip(CircleShape)
-                                            .background(AmberOwed.copy(alpha = 0.2f))
+                                            .background(AmberOwed)
                                             .clickable { viewModel.nudgePayeeDirect(context, tx.payeeName, tx.amount) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Nudge", tint = AmberOwed, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Nudge", tint = PureBlack, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    text = "Pending Payable • You owe ${tx.payeeName} ₹${df.format(tx.amount)}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OnSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "You owe ${tx.payeeName} ₹${df.format(tx.amount)}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(AmberOwed)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Pending",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PureBlack,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .weight(1.2f)
-                                            .height(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .weight(1.15f)
+                                            .height(44.dp)
+                                            .clip(CircleShape)
                                             .background(AmberOwed)
                                             .clickable { viewModel.payAndSettleTransaction(context, tx) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Filled.Payment, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Filled.Payment, contentDescription = null, tint = PureBlack, modifier = Modifier.size(17.dp))
                                             Text("Pay via UPI", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
                                         }
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .weight(0.8f)
-                                            .height(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(SurfaceContainerHigh)
+                                            .weight(0.85f)
+                                            .height(44.dp)
+                                            .clip(CircleShape)
+                                            .background(GreenSettled)
                                             .clickable { viewModel.toggleTransactionSettled(tx) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Mark Paid", style = MaterialTheme.typography.labelMedium, color = OnSurface, fontWeight = FontWeight.Bold)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                                            Text("Mark Paid", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
+                                        }
                                     }
                                 }
                             }
@@ -957,7 +1029,7 @@ fun PaymentDetailScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                 }
 
-                // Add / View Receipt Card (Opens Photo Picker or Full Receipt Viewer)
+                // Add / View Receipt Card (Opens Camera / Photos chooser sheet or Full Receipt Viewer)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -966,7 +1038,7 @@ fun PaymentDetailScreen(
                         .border(1.5.dp, OutlineColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
                         .then(
                             if (tx.receiptUri == null) {
-                                Modifier.clickable { receiptPickerLauncher.launch("image/*") }
+                                Modifier.clickable { showPhotoSourceSheet = true }
                             } else {
                                 Modifier
                             }
@@ -1014,7 +1086,7 @@ fun PaymentDetailScreen(
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { receiptPickerLauncher.launch("image/*") }
+                                            .clickable { showPhotoSourceSheet = true }
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                     Text(
@@ -1152,6 +1224,23 @@ fun PaymentDetailScreen(
                 }
             }
         }
+    }
+
+    if (showPhotoSourceSheet) {
+        PhotoSourceSheet(
+            onDismiss = { showPhotoSourceSheet = false },
+            onPickCamera = {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) launchCameraForReceipt()
+                else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            },
+            onPickPhotos = {
+                receiptPickerLauncher.launch("image/*")
+            }
+        )
     }
 
     if (showLocationViewer && tx != null) {

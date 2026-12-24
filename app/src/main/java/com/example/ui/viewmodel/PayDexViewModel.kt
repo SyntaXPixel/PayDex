@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.DecimalFormat
 import java.util.Calendar
 import java.util.UUID
@@ -50,6 +51,7 @@ enum class ScreenState {
     SELECT_INDIVIDUALS,
     SPLIT_PAYMENT,
     JOURNAL,
+    ANALYTICS,
     PAYMENT_DETAIL,
     SPLIT_BREAKDOWN
 }
@@ -550,6 +552,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         navigateTo(ScreenState.GROUP_DETAIL)
     }
 
+    fun openAnalytics() = navigateTo(ScreenState.ANALYTICS)
+
     fun navigateBack(): Boolean {
         if (_showReceiptViewerModal.value) {
             _showReceiptViewerModal.value = false
@@ -727,7 +731,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                         val profile = UserProfile(
                             name = result.account.displayName,
                             upiId = result.account.upiId,
-                            defaultApp = result.account.defaultApp
+                            defaultApp = result.account.defaultApp,
+                            avatarUrl = result.account.avatarUrl
                         )
                         _userProfile.value = profile
                         repository.saveUserProfile(profile)
@@ -929,11 +934,17 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun openReceiptViewerModal() { _showReceiptViewerModal.value = true }
     fun closeReceiptViewerModal() { _showReceiptViewerModal.value = false }
 
-    fun updateUserProfile(name: String, upiId: String, defaultApp: String) {
+    fun updateUserProfile(
+        name: String,
+        upiId: String,
+        defaultApp: String,
+        avatarUrl: String? = _userProfile.value.avatarUrl
+    ) {
         val updated = _userProfile.value.copy(
             name = name.trim(),
             upiId = upiId.trim(),
-            defaultApp = defaultApp.ifBlank { "GPay" }
+            defaultApp = defaultApp.ifBlank { "GPay" },
+            avatarUrl = avatarUrl?.takeIf { it.isNotBlank() }
         )
         _userProfile.value = updated
         repository.saveUserProfile(updated)
@@ -941,6 +952,75 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         _showProfileSheet.value = false
         scheduleOfflineBackup()
         _snackbarMessage.value = "Saved"
+    }
+
+    fun updateUserAvatar(context: Context, sourceUriString: String) {
+        val appCtx = context.applicationContext
+        val rawId = _activeAccount.value?.id?.takeIf { it.isNotBlank() } ?: "default"
+        val safeId = rawId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val previousUrl = _userProfile.value.avatarUrl
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val avatarsDir = File(appCtx.filesDir, "avatars").apply {
+                    if (!exists()) mkdirs()
+                }
+                val destFile = File(avatarsDir, "profile_${safeId}_${System.currentTimeMillis()}.jpg")
+                val sourceUri = Uri.parse(sourceUriString)
+                val inputStream = appCtx.contentResolver.openInputStream(sourceUri)
+                    ?: sourceUri.path?.let { File(it).takeIf(File::exists)?.inputStream() }
+
+                if (inputStream == null) {
+                    _snackbarMessage.value = "Could not load selected photo"
+                    return@launch
+                }
+
+                inputStream.use { input ->
+                    destFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+
+                // Clean up older avatar files for this account so disk stays tidy
+                avatarsDir.listFiles()?.forEach { file ->
+                    if (file.absolutePath != destFile.absolutePath && file.name.startsWith("profile_${safeId}")) {
+                        file.delete()
+                    }
+                }
+                previousUrl?.let { prev ->
+                    val prevPath = Uri.parse(prev).path
+                    if (prevPath != null && prevPath != destFile.absolutePath && prevPath.contains("/avatars/")) {
+                        File(prevPath).delete()
+                    }
+                }
+
+                val persistedUri = Uri.fromFile(destFile).toString()
+                val updated = _userProfile.value.copy(avatarUrl = persistedUri)
+                _userProfile.value = updated
+                repository.saveUserProfile(updated)
+                scheduleOfflineBackup()
+                _snackbarMessage.value = "Photo updated"
+            } catch (_: Exception) {
+                _snackbarMessage.value = "Could not save photo"
+            }
+        }
+    }
+
+    fun removeUserAvatar() {
+        val previousUrl = _userProfile.value.avatarUrl
+        viewModelScope.launch(Dispatchers.IO) {
+            previousUrl?.let { prev ->
+                val prevPath = Uri.parse(prev).path
+                if (prevPath != null && prevPath.contains("/avatars/")) {
+                    File(prevPath).delete()
+                }
+            }
+            val updated = _userProfile.value.copy(avatarUrl = null)
+            _userProfile.value = updated
+            repository.saveUserProfile(updated)
+            scheduleOfflineBackup()
+            _snackbarMessage.value = "Photo removed"
+        }
     }
 
     fun addCustomPaymentApp(appName: String) {

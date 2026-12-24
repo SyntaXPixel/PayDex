@@ -72,16 +72,23 @@ class PayDexRepository(
         return UserProfile(
             name = p.getString("user_name", "") ?: "",
             upiId = p.getString("user_upi", "") ?: "",
-            defaultApp = p.getString("default_app", "GPay") ?: "GPay"
+            defaultApp = p.getString("default_app", "GPay") ?: "GPay",
+            avatarUrl = p.getString("user_avatar_url", null)?.takeIf { it.isNotBlank() }
         )
     }
 
     fun saveUserProfile(profile: UserProfile) {
-        prefs?.edit()
-            ?.putString("user_name", profile.name)
-            ?.putString("user_upi", profile.upiId)
-            ?.putString("default_app", profile.defaultApp)
-            ?.apply()
+        prefs?.edit()?.apply {
+            putString("user_name", profile.name)
+            putString("user_upi", profile.upiId)
+            putString("default_app", profile.defaultApp)
+            if (!profile.avatarUrl.isNullOrBlank()) {
+                putString("user_avatar_url", profile.avatarUrl)
+            } else {
+                remove("user_avatar_url")
+            }
+            apply()
+        }
     }
 
     fun loadCustomPaymentApps(): List<String> {

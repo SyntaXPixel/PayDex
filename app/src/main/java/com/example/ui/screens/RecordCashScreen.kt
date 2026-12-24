@@ -93,6 +93,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -368,6 +369,15 @@ fun RecordCashScreen(
 
     val outlineOnly = LocalOutlineMode.current
 
+    LaunchedEffect(Unit) {
+        if (draft.location.isBlank() && draft.latitude == null && LocationHelper.hasPermission(context)) {
+            val fast = LocationHelper.getFastLocationForSave(context)
+            if (fast != null) {
+                viewModel.updateDraftLocationWithCoords(fast.placeName, fast.latitude, fast.longitude)
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -418,7 +428,7 @@ fun RecordCashScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(top = 4.dp, bottom = 6.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. Unified Hero Composer Card: Payee + Big Amount + Status/Split Row
@@ -1049,7 +1059,7 @@ fun RecordCashScreen(
                 )
                 AddMetaTile(
                     icon = Icons.Filled.LocationOn,
-                    iconTint = if (draft.latitude != null) GreenSettled else AmberOwed,
+                    iconTint = AmberOwed,
                     label = "Place",
                     value = draft.location.ifBlank { "Pick" },
                     onClick = { showLocationDialog = true },
@@ -1163,9 +1173,9 @@ fun RecordCashScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Sticky Big Bold Green M3 Button CTA (AMOLED: pure black + green outline + green text)
+        // Sticky Big Bold Green M3 Button CTA (AMOLED: pure black + green outline + soft sage text)
         val saveInteraction = remember { MutableInteractionSource() }
-        val saveInk = if (outlineOnly) GreenSettled else PureBlack
+        val saveInk = if (outlineOnly) Color(0xFF9ED48A) else PureBlack
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1366,7 +1376,7 @@ private fun AddStatusChip(
     )
     val fg by animateColorAsState(
         targetValue = when {
-            selected && outlineOnly -> activeColor
+            selected && outlineOnly -> if (activeColor == GreenSettled) Color(0xFF9ED48A) else activeColor
             selected -> activeTextColor
             else -> OnSurfaceVariant
         },

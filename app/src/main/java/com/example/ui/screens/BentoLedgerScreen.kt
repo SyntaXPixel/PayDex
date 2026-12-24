@@ -576,8 +576,8 @@ private fun OwedSplitShareCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(16.dp))
-                        Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = GreenSettled, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = SoftSageText, modifier = Modifier.size(16.dp))
+                        Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = SoftSageText, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -658,8 +658,8 @@ private fun ReceivableTransactionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(16.dp))
-                        Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = GreenSettled, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = SoftSageText, modifier = Modifier.size(16.dp))
+                        Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = SoftSageText, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -781,13 +781,13 @@ private fun SettledShareCard(
     ) {
         Column {
             Text(share.participantName, style = MaterialTheme.typography.titleMedium, color = OnSurface, fontWeight = FontWeight.Bold)
-            Text("Recovered from $parentTitle", style = MaterialTheme.typography.labelSmall, color = GreenSettled)
+            Text("Recovered from $parentTitle", style = MaterialTheme.typography.labelSmall, color = SoftSageText)
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("₹${df.format(share.shareAmount)}", style = MaterialTheme.typography.titleLarge, color = GreenSettled, fontWeight = FontWeight.Black)
+            Text("₹${df.format(share.shareAmount)}", style = MaterialTheme.typography.titleLarge, color = SoftSageText, fontWeight = FontWeight.Black)
             IconButton(
                 onClick = onReopen,
                 modifier = Modifier
@@ -827,7 +827,7 @@ private fun SettledTxCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("₹${df.format(tx.amount)}", style = MaterialTheme.typography.titleLarge, color = GreenSettled, fontWeight = FontWeight.Black)
+            Text("₹${df.format(tx.amount)}", style = MaterialTheme.typography.titleLarge, color = SoftSageText, fontWeight = FontWeight.Black)
             IconButton(
                 onClick = onReopen,
                 modifier = Modifier

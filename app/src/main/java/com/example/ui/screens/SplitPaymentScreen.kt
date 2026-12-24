@@ -101,6 +101,7 @@ fun SplitPaymentScreen(
 ) {
     val draft by viewModel.draftPayment.collectAsStateWithLifecycle()
     val outlineOnly = LocalOutlineMode.current
+    val softSageGreen = Color(0xFF9ED48A)
     val df = remember { DecimalFormat("#0.00") }
     val pctDf = remember { DecimalFormat("#0.##") }
 
@@ -373,50 +374,31 @@ fun SplitPaymentScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Left: Checkbox (or locked badge for You) + Avatar + Name
+                        // Left: Checkbox + Avatar + Name (same visual style for every row; "You" remains locked included)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            if (participant.isCurrentUser) {
-                                // "You" is locked included — NO unselect checkbox
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(SecondaryBlue.copy(alpha = 0.22f))
-                                        .border(1.5.dp, SecondaryBlue, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(if (included) PrimaryPurple else Color.Transparent)
+                                    .border(
+                                        width = 2.dp,
+                                        color = if (included) PrimaryPurple else OutlineVariant,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (included) {
                                     Icon(
                                         imageVector = Icons.Filled.Check,
-                                        contentDescription = "Always included",
-                                        tint = SecondaryBlue,
-                                        modifier = Modifier.size(14.dp)
+                                        contentDescription = if (participant.isCurrentUser) "Always included" else "Included",
+                                        tint = PureBlack,
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(if (included) PrimaryPurple else Color.Transparent)
-                                        .border(
-                                            width = 2.dp,
-                                            color = if (included) PrimaryPurple else OutlineVariant,
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (included) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = "Included",
-                                            tint = PureBlack,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
                                 }
                             }
 
@@ -424,24 +406,15 @@ fun SplitPaymentScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(if (participant.isCurrentUser) SecondaryBlue else SurfaceContainerHigh),
+                                    .background(SurfaceContainerHigh),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (participant.isCurrentUser) {
-                                    Text(
-                                        text = "Y",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = SurfaceWhite,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Filled.Person,
-                                        contentDescription = participant.contact.name,
-                                        tint = PrimaryPurple,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = if (participant.isCurrentUser) "You" else participant.contact.name,
+                                    tint = PrimaryPurple,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
 
                             Column(modifier = Modifier.padding(end = 8.dp)) {
@@ -457,7 +430,7 @@ fun SplitPaymentScreen(
                                     Text(
                                         text = "₹${df.format(participant.shareAmount)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (included) GreenSettled else OnSurfaceVariant,
+                                        color = if (included) softSageGreen else OnSurfaceVariant,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -639,7 +612,7 @@ fun SplitPaymentScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = when {
                         isOver -> ErrorColor
-                        isExact -> GreenSettled
+                        isExact -> softSageGreen
                         else -> AmberOwed
                     },
                     fontWeight = FontWeight.Bold,
@@ -663,7 +636,7 @@ fun SplitPaymentScreen(
                 }
             }
 
-            val confirmInk = if (outlineOnly) GreenSettled else PureBlack
+            val confirmInk = if (outlineOnly) softSageGreen else PureBlack
             Button(
                 onClick = { viewModel.confirmSplit() },
                 shape = RoundedCornerShape(24.dp),

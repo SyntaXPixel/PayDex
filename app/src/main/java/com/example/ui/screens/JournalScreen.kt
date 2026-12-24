@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
@@ -47,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -85,6 +88,7 @@ import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TrueBlack
 import com.example.ui.theme.amoledCanvas
 import com.example.ui.theme.neutralSurface
 import com.example.ui.theme.LocalOutlineMode
@@ -287,15 +291,21 @@ fun JournalScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Spend Doughnut Card
+            // Spend Doughnut Card (tapping opens full Analytics screen)
+            val outlineOnlyCard = LocalOutlineMode.current
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggeredEntrance(3)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(SurfaceContainer)
-                    .border(1.dp, OutlineVariant.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
+                    .background(neutralSurface(SurfaceContainer))
+                    .border(
+                        1.dp,
+                        if (outlineOnlyCard) OutlineVariant.copy(alpha = 0.6f) else OutlineVariant.copy(alpha = 0.22f),
+                        RoundedCornerShape(24.dp)
+                    )
                     .topographicTexture(Color.White.copy(alpha = 0.04f))
+                    .bentoClickable(scaleDown = 0.98f) { viewModel.openAnalytics() }
                     .padding(20.dp)
                     .testTag("spend_insight_card")
             ) {
@@ -305,46 +315,96 @@ fun JournalScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Spend",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = OnSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.PieChart,
-                            contentDescription = "Spend",
-                            tint = PrimaryPurpleLight,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PieChart,
+                                contentDescription = "Spend",
+                                tint = PrimaryPurpleLight,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Spend",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(PrimaryPurple.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Analytics",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PrimaryPurpleLight,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Open Analytics",
+                                tint = PrimaryPurpleLight,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(22.dp)
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(116.dp)
-                                .bentoClickable(scaleDown = 0.94f) { viewModel.toggleCategoryFilter(null) },
+                            modifier = Modifier.size(120.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Canvas(modifier = Modifier.size(116.dp)) {
-                                val strokeWidth = 13.dp.toPx()
+                            val slices = listOf(
+                                OrangePayment to rSweep,
+                                GreenSettled to dSweep,
+                                PrimaryPurple to sSweep,
+                                AmberOwed to uSweep
+                            ).filter { it.second > 0.5f }
+                            val gapDeg = if (slices.size > 1) 2.5f else 0f
+
+                            Canvas(modifier = Modifier.size(120.dp)) {
+                                val strokeWidth = 14.dp.toPx()
+                                val diameter = size.minDimension - strokeWidth
+                                val topLeft = Offset(
+                                    (size.width - diameter) / 2f,
+                                    (size.height - diameter) / 2f
+                                )
+                                val arcSize = Size(diameter, diameter)
                                 if (spendInsight.totalSpend <= 0.0) {
                                     drawArc(
                                         color = OutlineVariant.copy(alpha = 0.35f),
                                         startAngle = 0f,
                                         sweepAngle = 360f,
                                         useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
                                         style = Stroke(width = strokeWidth)
                                     )
                                 } else {
-                                    drawArc(OrangePayment, -90f, rSweep, false, style = Stroke(strokeWidth, cap = StrokeCap.Butt))
-                                    drawArc(GreenSettled, -90f + rSweep, dSweep, false, style = Stroke(strokeWidth, cap = StrokeCap.Butt))
-                                    drawArc(PrimaryPurple, -90f + rSweep + dSweep, sSweep, false, style = Stroke(strokeWidth, cap = StrokeCap.Butt))
-                                    drawArc(AmberOwed, -90f + rSweep + dSweep + sSweep, uSweep, false, style = Stroke(strokeWidth, cap = StrokeCap.Butt))
+                                    var angle = -90f
+                                    slices.forEach { (sliceColor, sweep) ->
+                                        val drawn = (sweep - gapDeg).coerceAtLeast(1.5f)
+                                        drawArc(
+                                            color = sliceColor,
+                                            startAngle = angle + gapDeg / 2f,
+                                            sweepAngle = drawn,
+                                            useCenter = false,
+                                            topLeft = topLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                                        )
+                                        angle += sweep
+                                    }
                                 }
                             }
 
@@ -356,11 +416,19 @@ fun JournalScreen(
                                 spendInsight.totalSpend
                             }
 
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                AnimatedRupeeText(
-                                    amount = displayedCenterAmount,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                                    color = SurfaceWhite
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = formatCompactRupee(displayedCenterAmount),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 18.sp
+                                    ),
+                                    color = SurfaceWhite,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text(
                                     text = when (activeCategory) {
@@ -371,27 +439,50 @@ fun JournalScreen(
                                         else -> activeCategory!!
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = if (activeCategory != null) PrimaryPurpleLight else OnSurfaceVariant
+                                    color = if (activeCategory != null) PrimaryPurpleLight else OnSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                             }
                         }
 
+                        val rentAmt = spendInsight.categories.find { it.category.equals("Rent", true) }?.amount ?: 0.0
+                        val foodAmt = spendInsight.categories.find { it.category.equals("Dinner", true) }?.amount ?: 0.0
+                        val shopAmt = spendInsight.categories.find { it.category.equals("Shopping", true) }?.amount ?: 0.0
+                        val otherAmt = spendInsight.categories.find { it.category.equals("Utilities", true) }?.amount ?: 0.0
+
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            LegendRow("Rent", OrangePayment, "${spendInsight.rentPercent}%", activeCategory.equals("Rent", true)) {
-                                viewModel.toggleCategoryFilter("Rent")
-                            }
-                            LegendRow("Food", GreenSettled, "${spendInsight.dinnerPercent}%", activeCategory.equals("Dinner", true)) {
-                                viewModel.toggleCategoryFilter("Dinner")
-                            }
-                            LegendRow("Shop", PrimaryPurple, "${spendInsight.shoppingPercent}%", activeCategory.equals("Shopping", true)) {
-                                viewModel.toggleCategoryFilter("Shopping")
-                            }
-                            LegendRow("Other", AmberOwed, "${spendInsight.utilitiesPercent}%", activeCategory.equals("Utilities", true)) {
-                                viewModel.toggleCategoryFilter("Utilities")
-                            }
+                            LegendRow(
+                                label = "Rent",
+                                dotColor = OrangePayment,
+                                amountText = formatCompactRupee(rentAmt),
+                                percentText = "${spendInsight.rentPercent}%",
+                                isSelected = activeCategory.equals("Rent", true)
+                            ) { viewModel.toggleCategoryFilter("Rent") }
+                            LegendRow(
+                                label = "Food",
+                                dotColor = GreenSettled,
+                                amountText = formatCompactRupee(foodAmt),
+                                percentText = "${spendInsight.dinnerPercent}%",
+                                isSelected = activeCategory.equals("Dinner", true)
+                            ) { viewModel.toggleCategoryFilter("Dinner") }
+                            LegendRow(
+                                label = "Shop",
+                                dotColor = PrimaryPurple,
+                                amountText = formatCompactRupee(shopAmt),
+                                percentText = "${spendInsight.shoppingPercent}%",
+                                isSelected = activeCategory.equals("Shopping", true)
+                            ) { viewModel.toggleCategoryFilter("Shopping") }
+                            LegendRow(
+                                label = "Other",
+                                dotColor = AmberOwed,
+                                amountText = formatCompactRupee(otherAmt),
+                                percentText = "${spendInsight.utilitiesPercent}%",
+                                isSelected = activeCategory.equals("Utilities", true)
+                            ) { viewModel.toggleCategoryFilter("Utilities") }
                         }
                     }
                 }
@@ -503,26 +594,49 @@ fun JournalScreen(
             }
         }
 
-        // Compact Add FAB (hidden when DB is empty since empty card has centered CTA)
+        // Add FAB matching Scan QR & PayDex bold colorful floating pill style
         if (allTransactions.isNotEmpty() || searchQuery.isNotBlank() || activeFilter != JournalFilter.ALL || activeCategory != null) {
+            val outlineOnlyFab = LocalOutlineMode.current
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
                     .padding(bottom = 86.dp, start = 22.dp)
-                    .shadow(elevation = 12.dp, shape = CircleShape, spotColor = BrandPurple.copy(alpha = 0.4f))
+                    .height(58.dp)
+                    .then(
+                        if (!outlineOnlyFab) Modifier.shadow(
+                            elevation = 12.dp,
+                            shape = CircleShape,
+                            spotColor = PrimaryPurple.copy(alpha = 0.55f)
+                        ) else Modifier
+                    )
                     .clip(CircleShape)
-                    .background(NavPillWhite)
-                    .bentoClickable(scaleDown = 0.93f) { viewModel.openRecordCashScreen() }
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
-                    .testTag("record_cash_fab")
+                    .background(if (outlineOnlyFab) TrueBlack else PrimaryPurple)
+                    .then(
+                        if (outlineOnlyFab) Modifier.border(1.dp, PrimaryPurple.copy(alpha = 0.85f), CircleShape)
+                        else Modifier
+                    )
+                    .bentoClickable(scaleDown = 0.92f) { viewModel.openRecordCashScreen() }
+                    .padding(horizontal = 20.dp)
+                    .testTag("record_cash_fab"),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add", tint = BrandPurple, modifier = Modifier.size(22.dp))
-                    Text("Add", style = MaterialTheme.typography.titleSmall, color = BrandPurple, fontWeight = FontWeight.ExtraBold)
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add",
+                        tint = SurfaceWhite,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Add",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = SurfaceWhite,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         }
@@ -533,6 +647,7 @@ fun JournalScreen(
 private fun LegendRow(
     label: String,
     dotColor: Color,
+    amountText: String,
     percentText: String,
     isSelected: Boolean,
     onClick: () -> Unit
@@ -542,6 +657,7 @@ private fun LegendRow(
         animationSpec = tween(PayDexMotion.DURATION_QUICK),
         label = "legend_bg"
     )
+    val readableAccent = if (dotColor == GreenSettled) SoftSageText else dotColor
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -554,7 +670,8 @@ private fun LegendRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.weight(1f)
         ) {
             Box(
                 modifier = Modifier
@@ -565,16 +682,33 @@ private fun LegendRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isSelected) dotColor else OnSurface,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                color = if (isSelected) readableAccent else OnSurface,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false
             )
         }
-        Text(
-            text = percentText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isSelected) SurfaceWhite else OnSurfaceVariant,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = amountText,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isSelected) SurfaceWhite else OnSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = percentText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = if (isSelected) readableAccent else OnSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 

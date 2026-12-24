@@ -131,32 +131,21 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.bentoClickable(scaleDown = 0.96f) { viewModel.openProfileSheet() }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.18f))
+                        .then(if (outlineOnly) Modifier.border(1.dp, PrimaryPurple.copy(alpha = 0.8f), RoundedCornerShape(12.dp)) else Modifier)
+                        .bentoClickable(scaleDown = 0.94f) { viewModel.openProfileSheet() }
+                        .testTag("home_brand_badge"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(PrimaryPurple.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
-                            contentDescription = "PayDex",
-                            tint = PrimaryPurple,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        text = if (userProfile.name.isNotBlank()) userProfile.name else "PayDex",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = OnSurface,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = Icons.Filled.AccountBalanceWallet,
+                        contentDescription = "PayDex",
+                        tint = PrimaryPurple,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
 
@@ -211,6 +200,7 @@ fun HomeScreen(
 
                     ThemedProfileAvatar(
                         onClick = { viewModel.openProfileSheet() },
+                        avatarUrl = userProfile.avatarUrl,
                         testTag = "home_profile_avatar"
                     )
                 }
@@ -527,7 +517,7 @@ fun HomeScreen(
                                 color = when {
                                     tx.transactionType == "SPLIT" -> SecondaryBlue
                                     !tx.isSettled -> AmberOwed
-                                    else -> GreenSettled
+                                    else -> Color(0xFF9ED48A)
                                 },
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,

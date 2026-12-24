@@ -3,9 +3,12 @@ package com.example.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,13 +45,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -58,16 +65,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.ThemedProfileAvatar
+import com.example.ui.components.createReceiptPhotoUri
 import coil.compose.AsyncImage
 import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.ErrorColor
@@ -87,6 +98,8 @@ import com.example.ui.viewmodel.PayDexViewModel
 import com.example.util.UpiAppsHelper
 import java.text.DecimalFormat
 
+private val SoftSage = Color(0xFF9ED48A)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSettingsSheet(
@@ -97,120 +110,324 @@ fun ProfileSettingsSheet(
     val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
-    var name by remember(profile) { mutableStateOf(profile.name) }
-    var upiId by remember(profile) { mutableStateOf(profile.upiId) }
-    var defaultApp by remember(profile) { mutableStateOf(profile.defaultApp) }
+    var name by remember(profile.name, profile.upiId, profile.defaultApp) { mutableStateOf(profile.name) }
+    var upiId by remember(profile.name, profile.upiId, profile.defaultApp) { mutableStateOf(profile.upiId) }
+    var defaultApp by remember(profile.name, profile.upiId, profile.defaultApp) { mutableStateOf(profile.defaultApp) }
+    var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.updateUserAvatar(context, uri.toString())
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            viewModel.updateUserAvatar(context, uri.toString())
+        }
+        pendingCameraUri = null
+    }
+
+    fun launchCameraForAvatar() {
+        try {
+            val uri = createReceiptPhotoUri(context)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingCameraUri = null
+            viewModel.showToastMessage("Could not open camera")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCameraForAvatar()
+        else viewModel.showToastMessage("Camera permission required")
+    }
 
     ModalBottomSheet(
         onDismissRequest = { viewModel.closeProfileSheet() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SurfaceDark,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = null,
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 22.dp, vertical = 18.dp)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Row(
+            // Custom drag handle + header
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = CircleShape,
+                    color = OutlineVariant.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .width(42.dp)
+                        .height(4.dp)
+                ) {}
+
+                Text(
+                    text = "Profile",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = OnSurface,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(top = 12.dp)
+                )
+
+                IconButton(
+                    onClick = { viewModel.closeProfileSheet() },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(top = 10.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceContainer)
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = OnSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // Centered Hero Avatar + Camera Badge
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Box(
+                    modifier = Modifier
+                        .size(100.dp)
+                        .clickable { showPhotoSourceSheet = true },
+                    contentAlignment = Alignment.Center
                 ) {
                     ThemedProfileAvatar(
-                        onClick = {},
-                        size = 48.dp,
+                        onClick = { showPhotoSourceSheet = true },
+                        size = 96.dp,
+                        avatarUrl = profile.avatarUrl,
                         testTag = "profile_modal_avatar"
                     )
-                    Column {
-                        Text(
-                            text = activeAccount?.displayName ?: "Profile",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = OnSurface,
-                            fontWeight = FontWeight.ExtraBold
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(PrimaryPurple)
+                            .border(2.5.dp, SurfaceDark, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PhotoCamera,
+                            contentDescription = "Change photo",
+                            tint = SurfaceWhite,
+                            modifier = Modifier.size(16.dp)
                         )
-                        if (activeAccount != null) {
-                            Text(
-                                text = "${activeAccount!!.identifier} • Saved offline",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = GreenSettled
-                            )
-                        }
                     }
                 }
 
-                IconButton(onClick = { viewModel.closeProfileSheet() }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = OnSurfaceVariant)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = activeAccount?.displayName?.ifBlank { name } ?: name.ifBlank { "Your profile" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OnSurface,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    if (activeAccount != null) {
+                        Text(
+                            text = "${activeAccount!!.identifier} • Saved offline",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftSage,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { showPhotoSourceSheet = true },
+                        shape = CircleShape,
+                        color = SurfaceContainerHigh,
+                        modifier = Modifier.testTag("change_profile_photo_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PhotoCamera,
+                                contentDescription = null,
+                                tint = OnSurface,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (profile.avatarUrl.isNullOrBlank()) "Add photo" else "Change photo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OnSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    if (!profile.avatarUrl.isNullOrBlank()) {
+                        Surface(
+                            onClick = { viewModel.removeUserAvatar() },
+                            shape = CircleShape,
+                            color = ErrorColor.copy(alpha = 0.14f),
+                            modifier = Modifier.testTag("remove_profile_photo_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = "Remove photo",
+                                    tint = ErrorColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Remove",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ErrorColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // Your Name
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("YOUR NAME", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SurfaceContainerHighest)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(Icons.Filled.Person, contentDescription = null, tint = PrimaryPurple, modifier = Modifier.size(20.dp))
-                    BasicTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface, fontWeight = FontWeight.Bold),
-                        cursorBrush = SolidColor(PrimaryPurple),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (name.isEmpty()) Text("Enter your name", color = OnSurfaceVariant.copy(alpha = 0.5f))
-                            inner()
+            // Friendly Rounded Inputs
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Name",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OnSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SurfaceContainer)
+                            .border(1.dp, OutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(PrimaryPurple.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = PrimaryPurple, modifier = Modifier.size(18.dp))
                         }
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface, fontWeight = FontWeight.SemiBold),
+                            cursorBrush = SolidColor(PrimaryPurple),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                if (name.isEmpty()) Text("What should we call you?", color = OnSurfaceVariant.copy(alpha = 0.5f))
+                                inner()
+                            }
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Personal UPI ID",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OnSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SurfaceContainer)
+                            .border(1.dp, OutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SoftSage.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = SoftSage, modifier = Modifier.size(18.dp))
+                        }
+                        BasicTextField(
+                            value = upiId,
+                            onValueChange = { upiId = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface, fontWeight = FontWeight.SemiBold),
+                            cursorBrush = SolidColor(PrimaryPurple),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                if (upiId.isEmpty()) Text("e.g. name@okaxis", color = OnSurfaceVariant.copy(alpha = 0.5f))
+                                inner()
+                            }
+                        )
+                    }
+                    Text(
+                        text = "Shared automatically when you send payment reminders",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(start = 4.dp)
                     )
                 }
             }
 
-            // Personal UPI ID (included in Nudge payment links)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("YOUR PERSONAL UPI ID (FOR NUDGE LINKS)", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SurfaceContainerHighest)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(20.dp))
-                    BasicTextField(
-                        value = upiId,
-                        onValueChange = { upiId = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface, fontWeight = FontWeight.Bold),
-                        cursorBrush = SolidColor(PrimaryPurple),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (upiId.isEmpty()) Text("e.g. name@okaxis", color = OnSurfaceVariant.copy(alpha = 0.5f))
-                            inner()
-                        }
-                    )
-                }
-            }
-
-            // Default Payment App
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("DEFAULT HAND-OFF APP (${installedApps.size})", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
+            // Default Payment App Pills
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Default payment app",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = OnSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,57 +439,86 @@ fun ProfileSettingsSheet(
                         add("Cash" to null)
                     }
                     appOptions.forEach { (app, iconBmp) ->
-                        val isSel = defaultApp == app
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isSel) PrimaryPurple else SurfaceContainer)
-                                .border(1.dp, if (isSel) PrimaryPurple else OutlineVariant, CircleShape)
-                                .clickable { defaultApp = app }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        val isSel = defaultApp.equals(app, ignoreCase = true)
+                        Surface(
+                            onClick = { defaultApp = app },
+                            shape = CircleShape,
+                            color = if (isSel) PrimaryPurple else SurfaceContainer,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isSel) PrimaryPurple else OutlineVariant.copy(alpha = 0.45f)
+                            )
                         ) {
-                            if (iconBmp != null) {
-                                Image(
-                                    bitmap = iconBmp,
-                                    contentDescription = app,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(RoundedCornerShape(5.dp))
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                if (iconBmp != null) {
+                                    Image(
+                                        bitmap = iconBmp,
+                                        contentDescription = app,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Payments,
+                                        contentDescription = "Cash",
+                                        tint = if (isSel) SurfaceWhite else SoftSage,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = app,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSel) SurfaceWhite else OnSurface,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
-                            Text(
-                                text = app,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isSel) SurfaceWhite else OnSurface,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Box(
+            // Bold Filled Save CTA
+            Surface(
+                onClick = { viewModel.updateUserProfile(name, upiId, defaultApp) },
+                shape = CircleShape,
+                color = PrimaryPurple,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .clip(CircleShape)
-                    .background(PrimaryPurple)
-                    .clickable { viewModel.updateUserProfile(name, upiId, defaultApp) }
-                    .testTag("save_profile_button"),
-                contentAlignment = Alignment.Center
+                    .testTag("save_profile_button")
             ) {
-                Text(
-                    text = "Save",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = SurfaceWhite,
-                    fontWeight = FontWeight.Bold
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Save changes",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SurfaceWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
+    }
+
+    if (showPhotoSourceSheet) {
+        PhotoSourceSheet(
+            onDismiss = { showPhotoSourceSheet = false },
+            onPickCamera = {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) launchCameraForAvatar()
+                else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            },
+            onPickPhotos = {
+                galleryLauncher.launch("image/*")
+            }
+        )
     }
 }
 
@@ -715,7 +961,7 @@ fun ReceiptViewerModal(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(56.dp))
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = SoftSage, modifier = Modifier.size(56.dp))
                             Text("Digital Receipt Indexed", style = MaterialTheme.typography.titleMedium, color = OnSurface, fontWeight = FontWeight.Bold)
                             Text("Payee: ${tx?.payeeName ?: ""} • ₹${tx?.amount?.toInt() ?: 0}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
                         }

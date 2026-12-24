@@ -116,6 +116,7 @@ import com.example.ui.theme.GreenSettled
 import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OnSurfaceVariant
+import com.example.ui.theme.OrangePayment
 import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.PureBlack
@@ -134,6 +135,7 @@ import com.example.util.UpiAppsHelper
 import kotlinx.coroutines.launch
 
 private const val SETUP_PAGE_COUNT = 5
+private val SoftSage = Color(0xFF9ED48A)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -404,71 +406,103 @@ fun SetupScreen(
                 when (page) {
                     // SLIDE 0: WELCOME
                     0 -> {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Box(
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        // Clean Modern Fintech Hero
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(30.dp))
-                                .background(amoledSurface(PrimaryPurple))
-                                .then(
-                                    if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, RoundedCornerShape(30.dp))
-                                    else Modifier.topographicTexture(Color.White.copy(alpha = 0.14f))
-                                )
-                                .padding(horizontal = 24.dp, vertical = 32.dp)
+                                .padding(horizontal = 4.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            val ink = if (outlineOnly) PrimaryPurple else PureBlack
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(62.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(if (outlineOnly) TrueBlack else PureBlack.copy(alpha = 0.16f))
-                                        .then(
-                                            if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, RoundedCornerShape(20.dp))
-                                            else Modifier
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AccountBalanceWallet,
-                                        contentDescription = "PayDex",
-                                        tint = ink,
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(PrimaryPurple)
+                                    .then(
+                                        if (!outlineOnly) Modifier.topographicTexture(Color.White.copy(alpha = 0.16f))
+                                        else Modifier
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountBalanceWallet,
+                                    contentDescription = "PayDex",
+                                    tint = SurfaceWhite,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Text(
                                     text = "PayDex",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = if (outlineOnly) SurfaceWhite else PureBlack,
-                                    fontWeight = FontWeight.Black
+                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp),
+                                    color = PrimaryPurple,
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "Fast UPI tracker, split ledger, and receipts — saved 100% offline.",
+                                    text = "Every rupee,\ntracked offline.",
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        lineHeight = 40.sp,
+                                        letterSpacing = (-0.5).sp
+                                    ),
+                                    color = SurfaceWhite,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Fast UPI logging, clean bill splits, and local receipts without cloud sync.",
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = if (outlineOnly) OnSurfaceVariant else PureBlack.copy(alpha = 0.85f),
-                                    fontWeight = FontWeight.SemiBold
+                                    color = OnSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(max = 310.dp)
                                 )
                             }
                         }
 
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Clean visual highlights row (no clunky stacked outline boxes)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            FeatureMiniCard(Icons.Filled.QrCodeScanner, "Scan QR", SecondaryBlue, Modifier.weight(1f))
-                            FeatureMiniCard(Icons.AutoMirrored.Filled.CallSplit, "Split Bills", AmberOwed, Modifier.weight(1f))
-                            FeatureMiniCard(Icons.Filled.CloudOff, "Offline", GreenSettled, Modifier.weight(1f))
+                            WelcomeHighlightItem(
+                                icon = Icons.Filled.QrCodeScanner,
+                                label = "Scan QR",
+                                accent = SecondaryBlue,
+                                modifier = Modifier.weight(1f)
+                            )
+                            WelcomeHighlightItem(
+                                icon = Icons.AutoMirrored.Filled.CallSplit,
+                                label = "Split bills",
+                                accent = AmberOwed,
+                                modifier = Modifier.weight(1f)
+                            )
+                            WelcomeHighlightItem(
+                                icon = Icons.Filled.CloudOff,
+                                label = "Offline",
+                                accent = SoftSage,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
 
                         if (savedAccounts.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
                             Surface(
                                 onClick = {
                                     isSignInTab = true
                                     scope.launch { pagerState.animateScrollToPage(1) }
                                 },
-                                shape = RoundedCornerShape(20.dp),
-                                color = neutralSurface(SurfaceContainer),
-                                border = amoledBorder(SecondaryBlue, 1.dp, OutlineVariant.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(22.dp),
+                                color = SurfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -478,9 +512,22 @@ fun SetupScreen(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = SecondaryBlue)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(SecondaryBlue.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.Login,
+                                                contentDescription = null,
+                                                tint = SecondaryBlue,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                         Column {
                                             Text(
                                                 text = "Returning user?",
@@ -495,12 +542,18 @@ fun SetupScreen(
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = "Sign in",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = SecondaryBlue,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = SecondaryBlue
+                                    ) {
+                                        Text(
+                                            text = "Sign in",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = PureBlack,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -588,7 +641,7 @@ fun SetupScreen(
                                         )
                                         SetupInputRow(
                                             icon = Icons.Filled.AccountBalanceWallet,
-                                            iconTint = GreenSettled,
+                                            iconTint = SoftSage,
                                             value = upiId,
                                             onValueChange = { upiId = it },
                                             placeholder = "UPI ID (optional)",
@@ -684,7 +737,7 @@ fun SetupScreen(
                                                     if (acc.hasPin) {
                                                         Icon(Icons.Filled.Lock, contentDescription = "PIN protected", tint = AmberOwed, modifier = Modifier.size(18.dp))
                                                     } else if (isPicked) {
-                                                        Icon(Icons.Filled.Check, contentDescription = "Selected", tint = GreenSettled, modifier = Modifier.size(20.dp))
+                                                        Icon(Icons.Filled.Check, contentDescription = "Selected", tint = SoftSage, modifier = Modifier.size(20.dp))
                                                     }
                                                 }
                                             }
@@ -843,79 +896,107 @@ fun SetupScreen(
                         SetupSlideHeader(
                             step = "3 of 4",
                             title = "Permissions",
-                            subtitle = "$grantedCount of 4 enabled"
+                            subtitle = if (allGranted) "All 4 permissions enabled" else "$grantedCount of 4 enabled — all optional"
                         )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "OPTIONAL ACCESS",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                                color = OnSurfaceVariant,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (!allGranted) {
+                                Surface(
+                                    onClick = { requestAllPermissions() },
+                                    shape = CircleShape,
+                                    color = PrimaryPurple,
+                                    modifier = Modifier.testTag("setup_allow_all_button")
+                                ) {
+                                    Text(
+                                        text = "Allow all",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SurfaceWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = GreenSettled
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            contentDescription = "All allowed",
+                                            tint = PureBlack,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "All set",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = PureBlack,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = neutralSurface(SurfaceContainer),
-                            border = amoledBorder(AmberOwed, 1.dp, OutlineVariant.copy(alpha = 0.3f)),
+                            color = SurfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "OPTIONAL ACCESS",
-                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                                        color = AmberOwed,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (!allGranted) {
-                                        Surface(
-                                            onClick = { requestAllPermissions() },
-                                            shape = CircleShape,
-                                            color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.2f),
-                                            border = if (outlineOnly) BorderStroke(1.dp, PrimaryPurple) else null,
-                                            modifier = Modifier.testTag("setup_allow_all_button")
-                                        ) {
-                                            Text(
-                                                text = "Allow all",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = PrimaryPurple,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
                                 SetupPermissionRow(
                                     icon = Icons.Filled.CameraAlt,
                                     accent = PrimaryPurple,
+                                    buttonTextColor = SurfaceWhite,
                                     title = "Camera",
                                     subtitle = "Scan QR & receipt photos",
                                     granted = camGranted,
                                     onClick = { if (!camGranted) singlePermissionLauncher.launch(Manifest.permission.CAMERA) }
                                 )
-                                HorizontalDivider(color = OutlineVariant.copy(alpha = 0.22f))
+                                HorizontalDivider(color = OutlineVariant.copy(alpha = 0.2f))
                                 SetupPermissionRow(
                                     icon = Icons.Filled.Mic,
                                     accent = SecondaryBlue,
+                                    buttonTextColor = PureBlack,
                                     title = "Microphone",
                                     subtitle = "Voice notes & transcribe",
                                     granted = micGranted,
                                     onClick = { if (!micGranted) singlePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                                 )
-                                HorizontalDivider(color = OutlineVariant.copy(alpha = 0.22f))
+                                HorizontalDivider(color = OutlineVariant.copy(alpha = 0.2f))
                                 SetupPermissionRow(
                                     icon = Icons.Filled.Contacts,
-                                    accent = GreenSettled,
+                                    accent = OrangePayment,
+                                    buttonTextColor = SurfaceWhite,
                                     title = "Contacts",
                                     subtitle = "Match saved names on QR",
                                     granted = contactsGranted,
                                     onClick = { if (!contactsGranted) singlePermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
                                 )
-                                HorizontalDivider(color = OutlineVariant.copy(alpha = 0.22f))
+                                HorizontalDivider(color = OutlineVariant.copy(alpha = 0.2f))
                                 SetupPermissionRow(
                                     icon = Icons.Filled.LocationOn,
                                     accent = AmberOwed,
+                                    buttonTextColor = PureBlack,
                                     title = "Location",
                                     subtitle = "Lock place & coordinates",
                                     granted = locationGranted,
@@ -932,6 +1013,13 @@ fun SetupScreen(
                                 )
                             }
                         }
+
+                        Text(
+                            text = "You can change these anytime in Android Settings.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OnSurfaceVariant.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                     }
 
                     // SLIDE 4: READY & OFFLINE BACKUP SUMMARY
@@ -958,7 +1046,7 @@ fun SetupScreen(
                                     Icons.Filled.CloudOff,
                                     "Offline backup",
                                     if (accountIdInput.isNotBlank() || activeAccount != null) "Auto-saved locally" else "Guest session",
-                                    GreenSettled
+                                    SoftSage
                                 )
                                 HorizontalDivider(color = OutlineVariant.copy(alpha = 0.2f))
                                 SummaryLine(Icons.Filled.AccountBalanceWallet, "Default app", selectedApp, SecondaryBlue)
@@ -1082,36 +1170,34 @@ private fun SetupSlideHeader(step: String, title: String, subtitle: String) {
 }
 
 @Composable
-private fun FeatureMiniCard(
+private fun WelcomeHighlightItem(
     icon: ImageVector,
     label: String,
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    val outlineOnly = LocalOutlineMode.current
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = neutralSurface(SurfaceContainer),
-        border = amoledBorder(accent, 1.dp, OutlineVariant.copy(alpha = 0.3f)),
+        color = SurfaceContainer,
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
+            modifier = Modifier.padding(vertical = 18.dp, horizontal = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(if (outlineOnly) TrueBlack else accent.copy(alpha = 0.16f)),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(22.dp))
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = OnSurface,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -1193,7 +1279,7 @@ private fun SetupAppTile(
                     width = if (selected) 2.5.dp else if (isCash && outlineOnly) 1.dp else 0.dp,
                     color = when {
                         selected -> PrimaryPurple
-                        isCash && outlineOnly -> GreenSettled
+                        isCash && outlineOnly -> SoftSage
                         else -> Color.Transparent
                     }
                 ),
@@ -1212,7 +1298,7 @@ private fun SetupAppTile(
                         isCash -> Icon(
                             Icons.Filled.Payments,
                             contentDescription = "Cash",
-                            tint = if (outlineOnly) GreenSettled else PureBlack,
+                            tint = if (outlineOnly) SoftSage else PureBlack,
                             modifier = Modifier.size(26.dp)
                         )
                         else -> Text(
@@ -1344,72 +1430,76 @@ private fun SetupInputRow(
 private fun SetupPermissionRow(
     icon: ImageVector,
     accent: Color,
+    buttonTextColor: Color,
     title: String,
     subtitle: String,
     granted: Boolean,
     onClick: () -> Unit
 ) {
-    val outlineOnly = LocalOutlineMode.current
-    val badgeColor = if (granted) GreenSettled else accent
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(enabled = !granted, onClick = onClick)
-            .padding(vertical = 2.dp),
+            .padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 10.dp),
+                .padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (outlineOnly) TrueBlack else accent.copy(alpha = 0.16f))
-                    .then(
-                        if (outlineOnly) Modifier.border(1.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
-                        else Modifier
-                    ),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(22.dp))
             }
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = OnSurface, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = OnSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnSurfaceVariant
+                )
             }
         }
 
+        // Solid filled complementary color buttons (no hollow outline chips)
         Surface(
             shape = CircleShape,
-            color = if (outlineOnly) TrueBlack else badgeColor.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, badgeColor.copy(alpha = if (outlineOnly) 0.9f else 0.4f)),
+            color = if (granted) GreenSettled else accent,
             onClick = onClick,
             enabled = !granted
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 if (granted) {
                     Icon(
                         Icons.Filled.Check,
                         contentDescription = "Allowed",
-                        tint = badgeColor,
-                        modifier = Modifier.size(13.dp)
+                        tint = PureBlack,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
                 Text(
                     text = if (granted) "Allowed" else "Allow",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = badgeColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (granted) PureBlack else buttonTextColor,
                     fontWeight = FontWeight.Bold
                 )
             }

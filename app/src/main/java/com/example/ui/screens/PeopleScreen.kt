@@ -392,6 +392,7 @@ private fun BalanceFilterChip(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val textColor = if (activeColor == GreenSettled) SoftSageText else activeColor
     Box(
         modifier = Modifier
             .clip(CircleShape)
@@ -408,7 +409,7 @@ private fun BalanceFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (isSelected) activeColor else OnSurfaceVariant,
+            color = if (isSelected) textColor else OnSurfaceVariant,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )
     }
@@ -498,7 +499,7 @@ private fun MinimalContactCard(
             // Right: Clean + / - Balance Badge
             when {
                 netBalance > 0.01 -> {
-                    // They owe you -> Green +
+                    // They owe you -> Soft sage green +
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -508,7 +509,7 @@ private fun MinimalContactCard(
                         Text(
                             text = "+ ₹$formattedAmount",
                             style = MaterialTheme.typography.titleMedium,
-                            color = GreenSettled,
+                            color = SoftSageText,
                             fontWeight = FontWeight.Black
                         )
                     }

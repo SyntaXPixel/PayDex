@@ -523,9 +523,9 @@ fun SettingsSheet(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Export CSV", tint = GreenSettled, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.FileDownload, contentDescription = "Export CSV", tint = SoftSageText, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(6.dp))
-                            Text("Export CSV", style = MaterialTheme.typography.labelLarge, color = GreenSettled, fontWeight = FontWeight.Bold)
+                            Text("Export CSV", style = MaterialTheme.typography.labelLarge, color = SoftSageText, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -634,7 +634,7 @@ private fun SettingsSectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = if (outlineOnly) accent else OnSurfaceVariant,
+                color = if (outlineOnly) (if (accent == GreenSettled) SoftSageText else accent) else OnSurfaceVariant,
                 fontWeight = FontWeight.Bold
             )
             content()
@@ -707,6 +707,7 @@ private fun PermissionRow(
 ) {
     val outlineOnly = LocalOutlineMode.current
     val badgeColor = if (granted) GreenSettled else AmberOwed
+    val badgeTextColor = if (granted) SoftSageText else AmberOwed
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -731,7 +732,7 @@ private fun PermissionRow(
             Text(
                 text = if (granted) "Allowed" else "Enable",
                 style = MaterialTheme.typography.labelSmall,
-                color = badgeColor,
+                color = badgeTextColor,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )

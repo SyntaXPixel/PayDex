@@ -360,7 +360,7 @@ private fun ParticipantBreakdownItem(
                         else -> "₹${df.format(share.shareAmount)} • Tap to settle"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (share.isSettled) GreenSettled else OnSurfaceVariant,
+                    color = if (share.isSettled) SoftSageText else OnSurfaceVariant,
                     fontWeight = if (share.isSettled) FontWeight.Bold else FontWeight.Medium
                 )
             }
@@ -401,7 +401,7 @@ private fun ParticipantBreakdownItem(
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = "Settled",
-                        tint = SurfaceWhite,
+                        tint = PureBlack,
                         modifier = Modifier.size(18.dp)
                     )
                 }

@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.db.AppDatabase
 import com.example.data.repository.PayDexRepository
 import com.example.ui.screens.AddIndividualSheet
+import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.BentoLedgerScreen
 import com.example.ui.screens.CreateGroupSheet
 import com.example.ui.screens.EnterAmountScreen
@@ -228,6 +229,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                         ScreenState.SELECT_INDIVIDUALS -> SelectIndividualsScreen(viewModel = viewModel)
                         ScreenState.SPLIT_PAYMENT -> SplitPaymentScreen(viewModel = viewModel)
                         ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel)
+                        ScreenState.ANALYTICS -> AnalyticsScreen(viewModel = viewModel)
                         ScreenState.PAYMENT_DETAIL -> PaymentDetailScreen(viewModel = viewModel)
                         ScreenState.SPLIT_BREAKDOWN -> SplitBreakdownScreen(viewModel = viewModel)
                         ScreenState.BENTO_LEDGER -> BentoLedgerScreen(viewModel = viewModel)
