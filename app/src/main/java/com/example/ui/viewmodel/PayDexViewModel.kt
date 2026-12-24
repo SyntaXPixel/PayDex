@@ -838,15 +838,42 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     }
 
     // Scanner
-    fun onQrScanned(payeeName: String, upiId: String, suggestedAmount: String = "") {
-        _draftPayment.update {
-            it.copy(
-                payeeName = payeeName,
-                payeeUpiId = upiId,
-                amountText = if (suggestedAmount.isNotBlank()) suggestedAmount else it.amountText,
-                isSplit = if (_scannerOriginScreen == ScreenState.RECORD_CASH) it.isSplit else false
+    fun onQrScanned(
+        payeeName: String,
+        upiId: String,
+        suggestedAmount: String = "",
+        suggestedNote: String = ""
+    ) {
+        val cleanUpi = upiId.trim()
+        val matchedContact = customContacts.value.find {
+            it.upiId.equals(cleanUpi, ignoreCase = true)
+        }
+        val cleanName = when {
+            payeeName.isNotBlank() && !payeeName.equals("Paytm Merchant", ignoreCase = true) -> payeeName.trim()
+            matchedContact != null -> matchedContact.name
+            payeeName.isNotBlank() -> payeeName.trim()
+            else -> cleanUpi.substringBefore("@").ifBlank { "Payee" }
+        }
+        val returningToRecordCash = _scannerOriginScreen == ScreenState.RECORD_CASH
+
+        _draftPayment.update { current ->
+            current.copy(
+                payeeName = cleanName,
+                payeeUpiId = cleanUpi,
+                amountText = when {
+                    suggestedAmount.isNotBlank() -> suggestedAmount
+                    returningToRecordCash -> current.amountText
+                    else -> ""
+                },
+                note = when {
+                    suggestedNote.isNotBlank() -> suggestedNote
+                    returningToRecordCash -> current.note
+                    else -> ""
+                },
+                isSplit = if (returningToRecordCash) current.isSplit else false
             )
         }
+        _snackbarMessage.value = "Scanned: $cleanName"
         routeBackFromScanner()
     }
 

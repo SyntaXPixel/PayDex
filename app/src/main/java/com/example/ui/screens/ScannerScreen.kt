@@ -2,11 +2,16 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -39,6 +44,7 @@ import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,8 +53,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +66,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,6 +86,13 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
+import com.example.util.QrDecoder
+import com.example.util.UpiQrParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun ScannerScreen(
@@ -84,6 +101,9 @@ fun ScannerScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val haptics = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -107,7 +127,32 @@ fun ScannerScreen(
     }
 
     var isTorchOn by remember { mutableStateOf(false) }
+    var isDecodingGallery by remember { mutableStateOf(false) }
     var activeCamera by remember { mutableStateOf<Camera?>(null) }
+    val hasDecoded = remember { AtomicBoolean(false) }
+    var lastInvalidToastMs by remember { mutableLongStateOf(0L) }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    fun handleRawPayload(raw: String, fromGallery: Boolean) {
+        val parsed = UpiQrParser.parse(raw)
+        if (parsed != null) {
+            if (hasDecoded.compareAndSet(false, true)) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.onQrScanned(
+                    payeeName = parsed.payeeName,
+                    upiId = parsed.upiId,
+                    suggestedAmount = parsed.amount,
+                    suggestedNote = parsed.note
+                )
+            }
+        } else {
+            val now = System.currentTimeMillis()
+            if (fromGallery || now - lastInvalidToastMs > 2500L) {
+                lastInvalidToastMs = now
+                viewModel.showToastMessage("Not a UPI QR code")
+            }
+        }
+    }
 
     LaunchedEffect(isTorchOn, activeCamera) {
         val cam = activeCamera ?: return@LaunchedEffect
@@ -124,6 +169,9 @@ fun ScannerScreen(
             try {
                 activeCamera?.cameraControl?.enableTorch(false)
                 ProcessCameraProvider.getInstance(context).get().unbindAll()
+            } catch (_: Exception) {}
+            try {
+                analysisExecutor.shutdown()
             } catch (_: Exception) {}
         }
     }
@@ -152,8 +200,22 @@ fun ScannerScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            viewModel.showToastMessage("Enter UPI ID or pick a contact")
-            viewModel.openSwitchPayeeSheet()
+            isDecodingGallery = true
+            coroutineScope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    try {
+                        QrDecoder.decodeUri(context, uri)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                isDecodingGallery = false
+                if (decoded != null) {
+                    handleRawPayload(decoded, fromGallery = true)
+                } else {
+                    viewModel.showToastMessage("No QR found in image")
+                }
+            }
         }
     }
 
@@ -165,7 +227,18 @@ fun ScannerScreen(
         if (hasCameraPermission) {
             AndroidView(
                 factory = { ctx ->
-                    val previewView = PreviewView(ctx)
+                    val previewView = PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                    }
+                    previewView.setOnTouchListener { view, event ->
+                        if (event.action == android.view.MotionEvent.ACTION_UP) {
+                            val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+                            val action = FocusMeteringAction.Builder(point).build()
+                            activeCamera?.cameraControl?.startFocusAndMetering(action)
+                            view.performClick()
+                        }
+                        true
+                    }
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                     cameraProviderFuture.addListener({
                         try {
@@ -173,15 +246,46 @@ fun ScannerScreen(
                             val preview = Preview.Builder().build().also {
                                 it.surfaceProvider = previewView.surfaceProvider
                             }
+                            val resolutionSelector = ResolutionSelector.Builder()
+                                .setResolutionStrategy(
+                                    ResolutionStrategy(
+                                        Size(1280, 720),
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                    )
+                                )
+                                .build()
+                            val analysis = ImageAnalysis.Builder()
+                                .setResolutionSelector(resolutionSelector)
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+                                .also { imageAnalysis ->
+                                    imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                        try {
+                                            if (!hasDecoded.get()) {
+                                                val raw = QrDecoder.decodeImageProxy(imageProxy)
+                                                if (!raw.isNullOrBlank()) {
+                                                    mainExecutor.execute {
+                                                        handleRawPayload(raw, fromGallery = false)
+                                                    }
+                                                }
+                                            }
+                                        } catch (_: Exception) {
+                                        } finally {
+                                            imageProxy.close()
+                                        }
+                                    }
+                                }
+
                             cameraProvider.unbindAll()
                             val camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner,
                                 CameraSelector.DEFAULT_BACK_CAMERA,
-                                preview
+                                preview,
+                                analysis
                             )
                             activeCamera = camera
                         } catch (_: Exception) {}
-                    }, ContextCompat.getMainExecutor(ctx))
+                    }, mainExecutor)
                     previewView
                 },
                 modifier = Modifier.fillMaxSize()
@@ -191,7 +295,7 @@ fun ScannerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (hasCameraPermission) 0.35f else 0.88f))
+                .background(Color.Black.copy(alpha = if (hasCameraPermission) 0.25f else 0.88f))
         )
 
         // Header
@@ -255,24 +359,33 @@ fun ScannerScreen(
                     drawLine(color, Offset(size.width, size.height), Offset(size.width, size.height - bracketLen), stroke, StrokeCap.Round)
                 }
 
-                Box(
-                    modifier = Modifier
-                        .offset(y = laserOffset.dp)
-                        .fillMaxWidth(0.88f)
-                        .height(3.dp)
-                        .shadow(elevation = 10.dp, shape = CircleShape, spotColor = PrimaryPurple)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    PrimaryPurpleContainer,
-                                    Color.White,
-                                    PrimaryPurpleContainer,
-                                    Color.Transparent
+                if (isDecodingGallery) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PrimaryPurple)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .offset(y = laserOffset.dp)
+                            .fillMaxWidth(0.88f)
+                            .height(3.dp)
+                            .shadow(elevation = 10.dp, shape = CircleShape, spotColor = PrimaryPurple)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        PrimaryPurpleContainer,
+                                        Color.White,
+                                        PrimaryPurpleContainer,
+                                        Color.Transparent
+                                    )
                                 )
                             )
-                        )
-                )
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(30.dp))
@@ -310,7 +423,11 @@ fun ScannerScreen(
                         .size(54.dp)
                         .clip(CircleShape)
                         .background(SurfaceContainerHigh)
-                        .bentoClickable(scaleDown = 0.9f) { photoPickerLauncher.launch("image/*") }
+                        .bentoClickable(scaleDown = 0.9f) {
+                            if (!isDecodingGallery) {
+                                photoPickerLauncher.launch("image/*")
+                            }
+                        }
                         .testTag("scanner_btn_gallery"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -319,7 +436,7 @@ fun ScannerScreen(
             }
         }
 
-        // Clean Bottom Actions (Zero Mock Presets)
+        // Clean Bottom Actions
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

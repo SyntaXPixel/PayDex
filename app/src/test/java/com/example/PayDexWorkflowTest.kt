@@ -296,4 +296,45 @@ class PayDexWorkflowTest {
 
         jobs.forEach { it.cancel() }
     }
+
+    @Test
+    fun upiQrParserAndOnQrScannedAutofillDetails() = runTest(testDispatcher) {
+        val jobs = listOf(launch { viewModel.customContacts.collect {} })
+
+        val paytm = com.example.util.UpiQrParser.parse(
+            "upi://pay?pa=paytmqr5ft5ne@ptys&pn=Paytm%20User&am=250.00&tn=Chai%20Bill&cu=INR"
+        )
+        assertNotNull(paytm)
+        assertEquals("paytmqr5ft5ne@ptys", paytm!!.upiId)
+        assertEquals("Paytm User", paytm.payeeName)
+        assertEquals("250", paytm.amount)
+        assertEquals("Chai Bill", paytm.note)
+
+        val bare = com.example.util.UpiQrParser.parse("paytmqr5ft5ne@ptys")
+        assertNotNull(bare)
+        assertEquals("paytmqr5ft5ne@ptys", bare!!.upiId)
+        assertEquals("Paytm Merchant", bare.payeeName)
+
+        assertNull(com.example.util.UpiQrParser.parse("https://example.com"))
+
+        // Autofill into Pay flow from Home scanner
+        viewModel.navigateTo(ScreenState.SCANNER)
+        viewModel.onQrScanned(paytm.payeeName, paytm.upiId, paytm.amount, paytm.note)
+        assertEquals(ScreenState.ENTER_AMOUNT, viewModel.currentScreen.value)
+        assertEquals("Paytm User", viewModel.draftPayment.value.payeeName)
+        assertEquals("paytmqr5ft5ne@ptys", viewModel.draftPayment.value.payeeUpiId)
+        assertEquals("250", viewModel.draftPayment.value.amountText)
+        assertEquals("Chai Bill", viewModel.draftPayment.value.note)
+
+        // Autofill into Add flow keeps existing amount when QR has no amount
+        viewModel.openRecordCashScreen()
+        viewModel.updateDraftAmount("180")
+        viewModel.navigateTo(ScreenState.SCANNER)
+        viewModel.onQrScanned(bare.payeeName, bare.upiId)
+        assertEquals(ScreenState.RECORD_CASH, viewModel.currentScreen.value)
+        assertEquals("paytmqr5ft5ne@ptys", viewModel.draftPayment.value.payeeUpiId)
+        assertEquals("180", viewModel.draftPayment.value.amountText)
+
+        jobs.forEach { it.cancel() }
+    }
 }
