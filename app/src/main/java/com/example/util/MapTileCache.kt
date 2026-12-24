@@ -35,7 +35,7 @@ object MapTileCache {
     }
 
     private fun tileDir(context: Context): File =
-        File(context.cacheDir, "map_tiles").apply { if (!exists()) mkdirs() }
+        File(context.cacheDir, "map_tiles_v2").apply { if (!exists()) mkdirs() }
 
     private fun tileFile(context: Context, key: String): File =
         File(tileDir(context), "${key.replace('/', '_')}.png")
@@ -62,11 +62,12 @@ object MapTileCache {
             }
 
             try {
-                val url = URL("https://a.basemaps.cartocdn.com/dark_all/$z/$wrappedX/$y.png")
+                // Free OpenStreetMap standard tiles (zero API key required), tinted dark in UI
+                val url = URL("https://tile.openstreetmap.org/$z/$wrappedX/$y.png")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 3500
-                    readTimeout = 3500
-                    setRequestProperty("User-Agent", "PayDexAndroid/1.0")
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    setRequestProperty("User-Agent", "PayDexAndroid/1.0 (https://github.com/paydex)")
                 }
                 conn.inputStream.use { stream ->
                     val bytes = stream.readBytes()

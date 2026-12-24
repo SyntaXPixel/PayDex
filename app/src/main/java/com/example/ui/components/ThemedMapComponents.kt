@@ -55,13 +55,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,12 +108,29 @@ fun ThemedMapCanvas(
     onCenterChanged: ((Double, Double) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    // Render 256px tiles scaled (~2x on high-DPI phones) so labels stay crisp, RAM stays tiny,
+    // and a 3x3 patch always covers the full map box edge-to-edge.
+    val tilePx = remember(density) { (192f * density.density).toInt().coerceIn(320, 640) }
     val tiles = remember { mutableStateMapOf<String, Bitmap>() }
     val (baseX, baseY, exact) = MapTileCache.tileIndicesAround(latitude, longitude, zoom)
-    val tilePx = 256
+
+    // PayDex dark-mode ColorMatrix: inverts bright OSM tiles into sleek dark charcoal/indigo
+    val darkTileFilter = remember {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    -0.78f, 0f, 0f, 0f, 208f,
+                    0f, -0.78f, 0f, 0f, 208f,
+                    0f, 0f, -0.72f, 0f, 222f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
 
     LaunchedEffect(baseX, baseY, zoom) {
-        val offsets = (-1..1).flatMap { dx -> (-1..1).map { dy -> dx to dy } }
+        val offsets = (-2..2).flatMap { dx -> (-1..1).map { dy -> dx to dy } }
         offsets.forEach { (dx, dy) ->
             val tx = baseX + dx
             val ty = baseY + dy
@@ -137,10 +158,11 @@ fun ThemedMapCanvas(
 
     Box(
         modifier = modifier
+            .clipToBounds()
             .background(Color(0xFF0D0D12))
             .then(
                 if (interactive && onCenterChanged != null) {
-                    Modifier.pointerInput(zoom) {
+                    Modifier.pointerInput(zoom, tilePx) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
                             val (cx, cy) = MapTileCache.latLngToTileXY(currentLat, currentLng, zoom)
@@ -177,7 +199,7 @@ fun ThemedMapCanvas(
                 gy += step
             }
 
-            // Render loaded dark tiles around exact center
+            // Render loaded dark-tinted tiles around exact center
             val fracX = exact.first - baseX
             val fracY = exact.second - baseY
             val halfTilesX = ceil((w / 2f) / tilePx).toInt() + 1
@@ -192,7 +214,8 @@ fun ThemedMapCanvas(
                     drawImage(
                         image = bmp.asImageBitmap(),
                         dstOffset = IntOffset(drawLeft, drawTop),
-                        dstSize = IntSize(tilePx + 1, tilePx + 1)
+                        dstSize = IntSize(tilePx + 1, tilePx + 1),
+                        colorFilter = darkTileFilter
                     )
                 }
             }
