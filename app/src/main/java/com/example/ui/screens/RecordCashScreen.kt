@@ -1,20 +1,32 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -46,13 +58,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -61,13 +73,22 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Transcribe
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,8 +96,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -87,10 +110,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.components.PayDexMotion
 import com.example.ui.components.PulsingDot
-import com.example.ui.components.bentoClickable
+import com.example.ui.components.m3PressScale
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.topographicTexture
 import com.example.ui.theme.AmberOwed
@@ -108,6 +133,7 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
+import com.example.util.SpeechToTextController
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -130,433 +156,534 @@ fun RecordCashScreen(
     var showAddAppDialog by remember { mutableStateOf(false) }
     var customAppName by remember { mutableStateOf("") }
 
+    var isTranscribing by remember { mutableStateOf(false) }
+    var noteBeforeDictation by remember { mutableStateOf("") }
+
     val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.attachReceipt(uri.toString())
+    val speechFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                val base = draft.note.trim()
+                viewModel.updateDraftNote(if (base.isEmpty()) spoken else "$base $spoken")
+            }
         }
+    }
+
+    val speechController = remember(context) {
+        SpeechToTextController(
+            context = context,
+            onListeningChanged = { listening -> isTranscribing = listening },
+            onResult = { spoken ->
+                val base = noteBeforeDictation.trim()
+                viewModel.updateDraftNote(if (base.isEmpty()) spoken else "$base $spoken")
+            },
+            onError = { msg -> viewModel.showToastMessage(msg) }
+        )
+    }
+
+    DisposableEffect(speechController) {
+        onDispose { speechController.destroy() }
+    }
+
+    fun startTranscribe() {
+        if (draft.isRecordingVoice) viewModel.stopRecordingVoiceNote(context)
+        noteBeforeDictation = draft.note
+        if (speechController.isAvailable()) {
+            speechController.start()
+        } else {
+            try {
+                speechFallbackLauncher.launch(SpeechToTextController.buildFallbackIntent())
+            } catch (_: Exception) {
+                viewModel.showToastMessage("Speech recognition unavailable")
+            }
+        }
+    }
+
+    val transcribePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) startTranscribe()
+        else viewModel.showToastMessage("Microphone permission required")
     }
 
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
-        if (isGranted) {
-            viewModel.startRecordingVoiceNote(context)
-        } else {
-            viewModel.showToastMessage("Microphone permission required to record audio note")
-        }
+        if (isGranted) viewModel.startRecordingVoiceNote(context)
+        else viewModel.showToastMessage("Microphone permission required")
     }
 
-    fun handleVoiceButtonClick() {
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.attachReceipt(uri.toString())
+    }
+
+    fun handleTranscribeClick() {
+        if (isTranscribing) {
+            speechController.stop()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) startTranscribe()
+        else transcribePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    fun handleVoiceNoteClick() {
+        if (isTranscribing) speechController.stop()
         if (draft.isRecordingVoice) {
             viewModel.stopRecordingVoiceNote(context)
         } else if (!draft.hasVoiceNote) {
-            val isGranted = ContextCompat.checkSelfPermission(
+            val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
-            if (isGranted) {
-                viewModel.startRecordingVoiceNote(context)
-            } else {
-                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
+            if (granted) viewModel.startRecordingVoiceNote(context)
+            else recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else {
             viewModel.toggleVoicePlayback(context)
         }
     }
 
-    // Date Picker Dialog
     fun showDatePicker() {
-        val calendar = Calendar.getInstance().apply { timeInMillis = currentTimestamp }
+        val cal = Calendar.getInstance().apply { timeInMillis = currentTimestamp }
         DatePickerDialog(
             context,
-            { _, year, month, dayOfMonth ->
-                calendar.set(Calendar.YEAR, year)
-                calendar.set(Calendar.MONTH, month)
-                calendar.set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                viewModel.updateRecordCashTimestamp(calendar.timeInMillis)
+            { _, y, m, d ->
+                cal.set(y, m, d)
+                viewModel.updateRecordCashTimestamp(cal.timeInMillis)
             },
-            calendar.get(Calendar.YEAR),
-            calendar.get(Calendar.MONTH),
-            calendar.get(Calendar.DAY_OF_MONTH)
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
         ).show()
     }
 
-    // Time Picker Dialog
     fun showTimePicker() {
-        val calendar = Calendar.getInstance().apply { timeInMillis = currentTimestamp }
+        val cal = Calendar.getInstance().apply { timeInMillis = currentTimestamp }
         TimePickerDialog(
             context,
-            { _, hourOfDay, minute ->
-                calendar.set(Calendar.HOUR_OF_DAY, hourOfDay)
-                calendar.set(Calendar.MINUTE, minute)
-                viewModel.updateRecordCashTimestamp(calendar.timeInMillis)
+            { _, h, min ->
+                cal.set(Calendar.HOUR_OF_DAY, h)
+                cal.set(Calendar.MINUTE, min)
+                viewModel.updateRecordCashTimestamp(cal.timeInMillis)
             },
-            calendar.get(Calendar.HOUR_OF_DAY),
-            calendar.get(Calendar.MINUTE),
+            cal.get(Calendar.HOUR_OF_DAY),
+            cal.get(Calendar.MINUTE),
             false
         ).show()
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(PureBlack)
+            .statusBarsPadding()
+            .imePadding()
     ) {
+        // M3 Top Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilledTonalIconButton(
+                onClick = {
+                    if (isTranscribing) speechController.stop()
+                    viewModel.clearEditingTransaction()
+                    viewModel.navigateBack()
+                },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = SurfaceContainerHigh,
+                    contentColor = OnSurface
+                ),
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("record_cash_back_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+
+            Text(
+                text = if (isEditMode) "Edit" else "Add",
+                style = MaterialTheme.typography.headlineMedium,
+                color = OnSurface,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Spacer(modifier = Modifier.size(44.dp))
+        }
+
+        // Scrollable Body
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 104.dp)
+                .padding(top = 4.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top App Bar
-            Row(
+            // 1. Unified Hero Composer Card: Payee + Big Amount + Status/Split Row
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = SurfaceContainer,
+                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 20.dp)
+                    .staggeredEntrance(0)
             ) {
-                IconButton(
-                    onClick = {
-                        viewModel.clearEditingTransaction()
-                        viewModel.navigateBack()
-                    },
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(SurfaceContainerHigh)
-                        .testTag("record_cash_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = OnSurface
-                    )
-                }
-
-                Text(
-                    text = if (isEditMode) "Edit" else "Add",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OnSurface,
-                    fontWeight = FontWeight.ExtraBold
-                )
-
-                Box(modifier = Modifier.size(42.dp))
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Payee Header: No fixed payee details! Add Payee header with Scan & Edit buttons
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(SurfaceContainerHigh)
-                    .topographicTexture(Color.White.copy(alpha = 0.05f))
-                    .padding(14.dp)
-                    .testTag("record_cash_payee_header")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 10.dp)
-                            .clickable { viewModel.openSwitchPayeeSheet() }
-                    ) {
-                        Text(
-                            text = if (draft.payeeName.isNotBlank() && draft.payeeName != "Expense") draft.payeeName else "Payee",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = if (draft.payeeName.isNotBlank() && draft.payeeName != "Expense") SurfaceWhite else OnSurfaceVariant,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = draft.payeeUpiId.ifBlank { "UPI ID" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OnSurfaceVariant.copy(alpha = 0.7f),
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Scan QR button
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(PrimaryPurple)
-                                .clickable { viewModel.navigateTo(ScreenState.SCANNER) }
-                                .testTag("record_cash_scan_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.QrCodeScanner,
-                                contentDescription = "Scan QR",
-                                tint = SurfaceWhite,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Edit / Pick Contact button
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(AmberOwed)
-                                .clickable { viewModel.openSwitchPayeeSheet() }
-                                .testTag("record_cash_edit_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "Edit Payee",
-                                tint = PureBlack,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Amount Input Section - Prominently Centered with Big Typography
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "₹",
-                        fontFamily = HankenGrotesk,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 58.sp,
-                        color = OnSurface.copy(alpha = 0.8f)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    BasicTextField(
-                        value = draft.amountText,
-                        onValueChange = { viewModel.updateDraftAmount(it) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = TextStyle(
-                            fontFamily = HankenGrotesk,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 58.sp,
-                            color = OnSurface,
-                            textAlign = TextAlign.Start
-                        ),
-                        cursorBrush = SolidColor(PrimaryPurple),
-                        singleLine = true,
-                        modifier = Modifier
-                            .width(IntrinsicSize.Min)
-                            .defaultMinSize(minWidth = 36.dp)
-                            .widthIn(max = 280.dp)
-                            .testTag("record_cash_amount_input"),
-                        decorationBox = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (draft.amountText.isEmpty()) {
-                                    Text(
-                                        text = "0",
-                                        fontFamily = HankenGrotesk,
-                                        fontSize = 58.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = OnSurface.copy(alpha = 0.3f)
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Split Trigger Button
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(if (draft.isSplit) PrimaryPurple else SurfaceContainerHigh)
-                            .border(1.dp, OutlineVariant.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
-                            .clickable { viewModel.openSplitSelectModal() }
-                            .padding(horizontal = 20.dp, vertical = 8.dp)
-                            .testTag("record_cash_split_trigger"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.CallSplit,
-                            contentDescription = "Split",
-                            tint = if (draft.isSplit) SurfaceWhite else OnSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (draft.isSplit) "Split (${draft.participants.size})" else "Split",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (draft.isSplit) SurfaceWhite else OnSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    if (draft.isSplit) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(SurfaceContainerHigh)
-                                .border(1.dp, OutlineVariant.copy(alpha = 0.4f), CircleShape)
-                                .clickable { viewModel.clearSplitFromDraft() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Remove Split",
-                                tint = OnSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (!draft.isSplit) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        listOf(
-                            Triple("PAID", "Paid", GreenSettled),
-                            Triple("OWED_TO_YOU", "Owed", PrimaryPurple),
-                            Triple("YOU_OWE", "Owe", AmberOwed)
-                        ).forEach { (id, label, color) ->
-                            val isSel = recordStatus == id
-                            val fg = if (isSel && (id == "PAID" || id == "YOU_OWE")) PureBlack else if (isSel) SurfaceWhite else OnSurfaceVariant
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (isSel) color else SurfaceContainer)
-                                    .border(1.dp, if (isSel) color else OutlineVariant.copy(alpha = 0.35f), CircleShape)
-                                    .clickable { viewModel.recordCashStatus.value = id }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                                    .testTag("record_status_$id")
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = fg,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 9 Category Selector Pills
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .topographicTexture(Color.White.copy(alpha = 0.045f))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Payee row with vibrant Scan & Edit M3 FilledIconButtons
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .testTag("record_cash_payee_header"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val categoryOptions = listOf(
-                            Triple("Food & Drink", Icons.Filled.Restaurant, "Food"),
-                            Triple("Coffee", Icons.Filled.LocalCafe, "Coffee"),
-                            Triple("Transport", Icons.Filled.DirectionsCar, "Cab"),
-                            Triple("Shopping", Icons.Filled.ShoppingBag, "Shop"),
-                            Triple("Groceries", Icons.Filled.ShoppingCart, "Grocery"),
-                            Triple("Utilities", Icons.Filled.Bolt, "Bills"),
-                            Triple("Rent", Icons.Filled.Home, "Rent"),
-                            Triple("Entertainment", Icons.Filled.ConfirmationNumber, "Movies"),
-                            Triple("Others", Icons.Filled.MoreHoriz, "Others")
-                        )
-
-                        categoryOptions.forEach { (catId, icon, label) ->
-                            val isSel = draft.category.equals(catId, ignoreCase = true)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .clickable { viewModel.updateDraftCategory(catId) }
+                        val payeeInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            onClick = { viewModel.openSwitchPayeeSheet() },
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.Transparent,
+                            interactionSource = payeeInteraction,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                                .m3PressScale(payeeInteraction, scaleDown = 0.97f)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(vertical = 2.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSel) PrimaryPurple else SurfaceContainer)
-                                        .border(
-                                            width = if (isSel) 2.dp else 1.dp,
-                                            color = if (isSel) SurfaceWhite.copy(alpha = 0.8f) else OutlineVariant.copy(alpha = 0.3f),
-                                            shape = CircleShape
-                                        ),
+                                        .background(SurfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = icon,
-                                        contentDescription = catId,
-                                        tint = if (isSel) SurfaceWhite else OnSurfaceVariant,
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = if (draft.payeeName.isNotBlank() && draft.payeeName != "Expense") PrimaryPurple else OnSurfaceVariant,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSel) PrimaryPurple else OnSurfaceVariant.copy(alpha = 0.7f),
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 11.sp
+                                Column {
+                                    Text(
+                                        text = if (draft.payeeName.isNotBlank() && draft.payeeName != "Expense") draft.payeeName else "Payee",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (draft.payeeName.isNotBlank() && draft.payeeName != "Expense") SurfaceWhite else OnSurfaceVariant,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = draft.payeeUpiId.ifBlank { "Tap to pick or enter" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnSurfaceVariant.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val scanInteraction = remember { MutableInteractionSource() }
+                            FilledIconButton(
+                                onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = PrimaryPurple,
+                                    contentColor = SurfaceWhite
+                                ),
+                                interactionSource = scanInteraction,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .m3PressScale(scanInteraction, scaleDown = 0.9f)
+                                    .testTag("record_cash_scan_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCodeScanner,
+                                    contentDescription = "Scan QR",
+                                    modifier = Modifier.size(20.dp)
                                 )
+                            }
+
+                            val editInteraction = remember { MutableInteractionSource() }
+                            FilledIconButton(
+                                onClick = { viewModel.openSwitchPayeeSheet() },
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = AmberOwed,
+                                    contentColor = PureBlack
+                                ),
+                                interactionSource = editInteraction,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .m3PressScale(editInteraction, scaleDown = 0.9f)
+                                    .testTag("record_cash_edit_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Edit Payee",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = OutlineVariant.copy(alpha = 0.28f))
+
+                    // Big Hero Amount
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "₹",
+                            fontFamily = HankenGrotesk,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 46.sp,
+                            color = OnSurface.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        BasicTextField(
+                            value = draft.amountText,
+                            onValueChange = { viewModel.updateDraftAmount(it) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = TextStyle(
+                                fontFamily = HankenGrotesk,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 54.sp,
+                                color = SurfaceWhite,
+                                textAlign = TextAlign.Start
+                            ),
+                            cursorBrush = SolidColor(PrimaryPurple),
+                            singleLine = true,
+                            modifier = Modifier
+                                .width(IntrinsicSize.Min)
+                                .defaultMinSize(minWidth = 38.dp)
+                                .widthIn(max = 260.dp)
+                                .testTag("record_cash_amount_input"),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (draft.amountText.isEmpty()) {
+                                        Text(
+                                            text = "0",
+                                            fontFamily = HankenGrotesk,
+                                            fontSize = 54.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = OnSurface.copy(alpha = 0.28f)
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                    }
+
+                    // Single clean unified status + split row (keeps bold colorful pills!)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AddStatusChip(
+                            label = "Paid",
+                            selected = !draft.isSplit && recordStatus == "PAID",
+                            activeColor = GreenSettled,
+                            activeTextColor = PureBlack,
+                            modifier = Modifier.weight(1f).testTag("record_status_PAID"),
+                            onClick = {
+                                if (draft.isSplit) viewModel.clearSplitFromDraft()
+                                viewModel.recordCashStatus.value = "PAID"
+                            }
+                        )
+                        AddStatusChip(
+                            label = "Owed",
+                            selected = !draft.isSplit && recordStatus == "OWED_TO_YOU",
+                            activeColor = PrimaryPurple,
+                            activeTextColor = SurfaceWhite,
+                            modifier = Modifier.weight(1f).testTag("record_status_OWED_TO_YOU"),
+                            onClick = {
+                                if (draft.isSplit) viewModel.clearSplitFromDraft()
+                                viewModel.recordCashStatus.value = "OWED_TO_YOU"
+                            }
+                        )
+                        AddStatusChip(
+                            label = "Owe",
+                            selected = !draft.isSplit && recordStatus == "YOU_OWE",
+                            activeColor = AmberOwed,
+                            activeTextColor = PureBlack,
+                            modifier = Modifier.weight(1f).testTag("record_status_YOU_OWE"),
+                            onClick = {
+                                if (draft.isSplit) viewModel.clearSplitFromDraft()
+                                viewModel.recordCashStatus.value = "YOU_OWE"
+                            }
+                        )
+                        AddStatusChip(
+                            label = if (draft.isSplit) "${draft.participants.size}" else "Split",
+                            icon = Icons.AutoMirrored.Filled.CallSplit,
+                            selected = draft.isSplit,
+                            activeColor = SecondaryBlue,
+                            activeTextColor = PureBlack,
+                            modifier = Modifier.weight(1.1f).testTag("record_cash_split_trigger"),
+                            onClick = { viewModel.openSplitSelectModal() }
+                        )
+                        AnimatedVisibility(
+                            visible = draft.isSplit,
+                            enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                            exit = fadeOut() + scaleOut(targetScale = 0.8f)
+                        ) {
+                            Surface(
+                                onClick = { viewModel.clearSplitFromDraft() },
+                                shape = CircleShape,
+                                color = SurfaceContainerHigh,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Remove Split",
+                                        tint = OnSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            // 2. Category Carousel (bold purple active circle + spring scale)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .staggeredEntrance(1),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val categoryOptions = remember {
+                    listOf(
+                        Triple("Food & Drink", Icons.Filled.Restaurant, "Food"),
+                        Triple("Coffee", Icons.Filled.LocalCafe, "Coffee"),
+                        Triple("Transport", Icons.Filled.DirectionsCar, "Cab"),
+                        Triple("Shopping", Icons.Filled.ShoppingBag, "Shop"),
+                        Triple("Groceries", Icons.Filled.ShoppingCart, "Grocery"),
+                        Triple("Utilities", Icons.Filled.Bolt, "Bills"),
+                        Triple("Rent", Icons.Filled.Home, "Rent"),
+                        Triple("Entertainment", Icons.Filled.ConfirmationNumber, "Movies"),
+                        Triple("Others", Icons.Filled.MoreHoriz, "Others")
+                    )
+                }
 
-            // Context Capture Section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Note Input Pill
+                categoryOptions.forEach { (catId, icon, label) ->
+                    val isSel = draft.category.equals(catId, ignoreCase = true)
+                    val bg by animateColorAsState(
+                        targetValue = if (isSel) PrimaryPurple else SurfaceContainer,
+                        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+                        label = "cat_bg"
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (isSel) SurfaceWhite else OnSurfaceVariant,
+                        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+                        label = "cat_fg"
+                    )
+                    val circleScale by animateFloatAsState(
+                        targetValue = if (isSel) 1.06f else 1f,
+                        animationSpec = PayDexMotion.SpatialSpring,
+                        label = "cat_scale"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            onClick = { viewModel.updateDraftCategory(catId) },
+                            shape = CircleShape,
+                            color = bg,
+                            border = BorderStroke(
+                                width = if (isSel) 2.dp else 1.dp,
+                                color = if (isSel) SurfaceWhite.copy(alpha = 0.85f) else OutlineVariant.copy(alpha = 0.3f)
+                            ),
+                            interactionSource = interactionSource,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .scale(circleScale)
+                                .m3PressScale(interactionSource, scaleDown = 0.9f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = catId,
+                                    tint = fg,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSel) PrimaryPurple else OnSurfaceVariant.copy(alpha = 0.78f),
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // 3. Note Pill with Dedicated Voice-to-Text Transcribe Icon (distinct from Voice Record!)
+            Surface(
+                shape = CircleShape,
+                color = SurfaceContainerHigh,
+                border = BorderStroke(
+                    width = if (isTranscribing) 1.5.dp else 1.dp,
+                    color = if (isTranscribing) ErrorColor.copy(alpha = 0.8f) else OutlineVariant.copy(alpha = 0.25f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .height(52.dp)
+                    .staggeredEntrance(2)
+            ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .clip(CircleShape)
-                        .background(SurfaceContainerHigh)
-                        .padding(horizontal = 20.dp),
+                        .fillMaxSize()
+                        .padding(start = 20.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicTextField(
@@ -564,367 +691,295 @@ fun RecordCashScreen(
                         onValueChange = { viewModel.updateDraftNote(it) },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
                         cursorBrush = SolidColor(PrimaryPurple),
+                        singleLine = true,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("record_cash_note_input"),
                         decorationBox = { innerTextField ->
                             if (draft.note.isEmpty()) {
                                 Text(
-                                    text = "Note",
+                                    text = if (isTranscribing) "Listening..." else "Note",
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = OnSurfaceVariant.copy(alpha = 0.6f)
+                                    color = if (isTranscribing) ErrorColor else OnSurfaceVariant.copy(alpha = 0.65f)
                                 )
                             }
                             innerTextField()
                         }
                     )
 
-                    IconButton(
-                        onClick = { handleVoiceButtonClick() },
-                        modifier = Modifier.size(36.dp)
+                    val transcribeBg by animateColorAsState(
+                        targetValue = if (isTranscribing) ErrorColor else PrimaryPurple.copy(alpha = 0.16f),
+                        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+                        label = "transcribe_bg"
+                    )
+                    FilledTonalIconButton(
+                        onClick = { handleTranscribeClick() },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = transcribeBg,
+                            contentColor = if (isTranscribing) PureBlack else PrimaryPurple
+                        ),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("record_cash_transcribe_button")
                     ) {
-                        Icon(
-                            imageVector = if (draft.isRecordingVoice) Icons.Filled.Stop else Icons.Filled.Mic,
-                            contentDescription = "Voice Dictate",
-                            tint = when {
-                                draft.isRecordingVoice -> ErrorColor
-                                draft.hasVoiceNote -> PrimaryPurple
-                                else -> OnSurfaceVariant
-                            }
-                        )
+                        if (isTranscribing) {
+                            Icon(
+                                imageVector = Icons.Filled.Stop,
+                                contentDescription = "Stop Transcribing",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Transcribe,
+                                contentDescription = "Transcribe voice to text",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
+            }
 
-                // Bento Action Cards: Voice Note & Add Pic
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // 4. Big Colorful Bento Media Pair: Voice Recording & Receipt Photo
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .staggeredEntrance(3),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val voiceBg by animateColorAsState(
+                    targetValue = if (draft.isRecordingVoice) ErrorColor else PrimaryPurple,
+                    animationSpec = tween(PayDexMotion.DURATION_QUICK),
+                    label = "voice_card_bg"
+                )
+                val voiceFg = if (draft.isRecordingVoice) SurfaceWhite else PureBlack
+                val voiceInteraction = remember { MutableInteractionSource() }
+
+                Surface(
+                    onClick = { handleVoiceNoteClick() },
+                    shape = RoundedCornerShape(24.dp),
+                    color = voiceBg,
+                    interactionSource = voiceInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(74.dp)
+                        .m3PressScale(voiceInteraction, scaleDown = 0.95f)
+                        .testTag("record_cash_voice_card")
                 ) {
-                    // Voice Note Card
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(72.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(if (draft.isRecordingVoice) ErrorColor else PrimaryPurple)
-                            .topographicTexture(Color.White.copy(alpha = 0.12f))
-                            .clickable { handleVoiceButtonClick() }
-                            .padding(14.dp)
-                            .testTag("record_cash_voice_card"),
-                        contentAlignment = Alignment.CenterStart
+                            .fillMaxSize()
+                            .topographicTexture(Color.White.copy(alpha = 0.14f))
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                    if (draft.isRecordingVoice) {
-                                        PulsingDot(color = SurfaceWhite, size = 14.dp)
+                            if (draft.isRecordingVoice) {
+                                PulsingDot(color = SurfaceWhite, size = 14.dp)
+                            } else {
+                                Icon(
+                                    imageVector = when {
+                                        draft.isPlayingVoice -> Icons.Filled.Stop
+                                        draft.hasVoiceNote -> Icons.Filled.PlayArrow
+                                        else -> Icons.Filled.Mic
+                                    },
+                                    contentDescription = "Record Voice",
+                                    tint = voiceFg,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = if (draft.isRecordingVoice || draft.hasVoiceNote) {
+                                        "0:${draft.voiceDurationSec.toString().padStart(2, '0')}"
                                     } else {
-                                        Icon(
-                                            imageVector = when {
-                                                draft.isPlayingVoice -> Icons.Filled.Stop
-                                                draft.hasVoiceNote -> Icons.Filled.PlayArrow
-                                                else -> Icons.Filled.Mic
-                                            },
-                                            contentDescription = "Voice",
-                                            tint = PureBlack,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                    }
-                                Column {
-                                    Text(
-                                        text = when {
-                                            draft.isRecordingVoice -> "0:${draft.voiceDurationSec.toString().padStart(2, '0')}"
-                                            draft.hasVoiceNote -> "0:${draft.voiceDurationSec.toString().padStart(2, '0')}"
-                                            else -> "Voice"
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (draft.isRecordingVoice) SurfaceWhite else PureBlack,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                    Text(
-                                        text = when {
-                                            draft.isRecordingVoice -> "Stop"
-                                            draft.isPlayingVoice -> "Playing"
-                                            draft.hasVoiceNote -> "Play"
-                                            else -> "Record"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = (if (draft.isRecordingVoice) SurfaceWhite else PureBlack).copy(alpha = 0.78f),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                        "Voice"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = voiceFg,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = when {
+                                        draft.isRecordingVoice -> "Stop"
+                                        draft.isPlayingVoice -> "Playing"
+                                        draft.hasVoiceNote -> "Play"
+                                        else -> "Record"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = voiceFg.copy(alpha = 0.8f),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
                             }
+                        }
 
-                            if (draft.hasVoiceNote && !draft.isRecordingVoice) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(PureBlack.copy(alpha = 0.2f))
-                                        .clickable { viewModel.deleteDraftVoiceNote() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "Delete Voice",
-                                        tint = PureBlack,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                        if (draft.hasVoiceNote && !draft.isRecordingVoice) {
+                            IconButton(
+                                onClick = { viewModel.deleteDraftVoiceNote() },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(PureBlack.copy(alpha = 0.2f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Delete Voice",
+                                    tint = PureBlack,
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
                         }
                     }
+                }
 
-                    // Add Pic Card
-                    Box(
+                val picInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { photoPickerLauncher.launch("image/*") },
+                    shape = RoundedCornerShape(24.dp),
+                    color = SecondaryBlue,
+                    interactionSource = picInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(74.dp)
+                        .m3PressScale(picInteraction, scaleDown = 0.95f)
+                        .testTag("record_cash_pic_card")
+                ) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(72.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(SecondaryBlue)
-                            .topographicTexture(Color.White.copy(alpha = 0.12f))
-                            .clickable { photoPickerLauncher.launch("image/*") }
-                            .padding(14.dp)
-                            .testTag("record_cash_pic_card"),
-                        contentAlignment = Alignment.CenterStart
+                            .fillMaxSize()
+                            .topographicTexture(Color.White.copy(alpha = 0.14f))
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                if (draft.receiptUri != null) {
-                                    AsyncImage(
-                                        model = draft.receiptUri,
-                                        contentDescription = "Receipt Thumbnail",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Filled.PhotoCamera,
-                                        contentDescription = "Add Pic",
-                                        tint = PureBlack,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = if (draft.receiptUri != null) "Added" else "Photo",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = PureBlack,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                    Text(
-                                        text = if (draft.receiptUri != null) "Change" else "Receipt",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PureBlack.copy(alpha = 0.78f),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
                             if (draft.receiptUri != null) {
-                                Box(
+                                AsyncImage(
+                                    model = draft.receiptUri,
+                                    contentDescription = "Receipt Thumbnail",
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(PureBlack.copy(alpha = 0.2f))
-                                        .clickable { viewModel.removeDraftReceipt() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "Remove Receipt",
-                                        tint = PureBlack,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.PhotoCamera,
+                                    contentDescription = "Photo",
+                                    tint = PureBlack,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = if (draft.receiptUri != null) "Added" else "Photo",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PureBlack,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = if (draft.receiptUri != null) "Change" else "Receipt",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PureBlack.copy(alpha = 0.8f),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        if (draft.receiptUri != null) {
+                            IconButton(
+                                onClick = { viewModel.removeDraftReceipt() },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(PureBlack.copy(alpha = 0.2f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Remove Receipt",
+                                    tint = PureBlack,
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                // Three Big Buttons: Date, Time, Location
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // 1. Big Date Button
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(SurfaceContainerHigh)
-                            .border(1.dp, OutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                            .clickable { showDatePicker() }
-                            .padding(12.dp)
-                            .testTag("record_cash_date_button"),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CalendarToday,
-                                    contentDescription = "Date",
-                                    tint = PrimaryPurple,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Date",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OnSurfaceVariant,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = dateFormatter.format(Date(currentTimestamp)),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SurfaceWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+            // 5. Three Balanced M3 Surface Metadata Tiles (Date, Time, Place)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .staggeredEntrance(4),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AddMetaTile(
+                    icon = Icons.Filled.CalendarToday,
+                    iconTint = PrimaryPurple,
+                    label = "Date",
+                    value = dateFormatter.format(Date(currentTimestamp)),
+                    onClick = { showDatePicker() },
+                    modifier = Modifier.weight(1f).testTag("record_cash_date_button")
+                )
+                AddMetaTile(
+                    icon = Icons.Filled.Schedule,
+                    iconTint = SecondaryBlue,
+                    label = "Time",
+                    value = timeFormatter.format(Date(currentTimestamp)),
+                    onClick = { showTimePicker() },
+                    modifier = Modifier.weight(1f).testTag("record_cash_time_button")
+                )
+                AddMetaTile(
+                    icon = Icons.Filled.LocationOn,
+                    iconTint = AmberOwed,
+                    label = "Place",
+                    value = draft.location.ifBlank { "Add" },
+                    onClick = { showLocationDialog = true },
+                    modifier = Modifier.weight(1f).testTag("record_cash_location_button")
+                )
+            }
 
-                    // 2. Big Time Button
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(SurfaceContainerHigh)
-                            .border(1.dp, OutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                            .clickable { showTimePicker() }
-                            .padding(12.dp)
-                            .testTag("record_cash_time_button"),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Schedule,
-                                    contentDescription = "Time",
-                                    tint = SecondaryBlue,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Time",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OnSurfaceVariant,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = timeFormatter.format(Date(currentTimestamp)),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SurfaceWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    // 3. Big Location Button
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(SurfaceContainerHigh)
-                            .border(1.dp, OutlineVariant.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                            .clickable { showLocationDialog = true }
-                            .padding(12.dp)
-                            .testTag("record_cash_location_button"),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.LocationOn,
-                                    contentDescription = "Location",
-                                    tint = AmberOwed,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Location",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OnSurfaceVariant,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            val locText = draft.location.ifBlank { "Add" }
-                            Text(
-                                text = locText,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SurfaceWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Payment App / Method Selector
+            // 6. Payment Method Carousel (fixed spacing + full trailing padding so '+' never clips!)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.staggeredEntrance(5)
+            ) {
                 Text(
                     text = "Method",
                     style = MaterialTheme.typography.labelLarge,
                     color = OnSurfaceVariant,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 1. Cash (Default for Record Cash)
                     PaymentAppChip(
                         name = "Cash",
                         isSelected = draft.selectedApp == "Cash",
                         onClick = { viewModel.selectPaymentApp("Cash") },
                         icon = Icons.Filled.Payments
                     )
-
-                    // 2. GPay (offline-safe native branding)
                     PaymentAppChip(
                         name = "GPay",
                         isSelected = draft.selectedApp == "GPay",
@@ -933,8 +988,6 @@ fun RecordCashScreen(
                         customText = "GPay",
                         customTextColor = Color(0xFF1A73E8)
                     )
-
-                    // 3. PhonePe
                     PaymentAppChip(
                         name = "PhonePe",
                         isSelected = draft.selectedApp == "PhonePe",
@@ -942,8 +995,6 @@ fun RecordCashScreen(
                         customBg = Color(0xFF6739B7),
                         icon = Icons.Filled.AccountBalanceWallet
                     )
-
-                    // 4. Paytm
                     PaymentAppChip(
                         name = "Paytm",
                         isSelected = draft.selectedApp == "Paytm",
@@ -951,18 +1002,15 @@ fun RecordCashScreen(
                         customBg = Color(0xFF002970),
                         customText = "Paytm"
                     )
-
-                    // 5. Amazon Pay
                     PaymentAppChip(
                         name = "Amazon",
                         isSelected = draft.selectedApp == "Amazon",
                         onClick = { viewModel.selectPaymentApp("Amazon") },
                         customBg = SurfaceWhite,
-                        customText = "Amazon",
+                        customText = "Amz",
                         customTextColor = PureBlack
                     )
 
-                    // Custom apps
                     customApps.forEach { appName ->
                         PaymentAppChip(
                             name = appName,
@@ -974,153 +1022,154 @@ fun RecordCashScreen(
                         )
                     }
 
-                    // Add Custom Payment App Button
-                    Box(
+                    val addAppInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = {
+                            customAppName = ""
+                            showAddAppDialog = true
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceContainerHigh,
+                        border = BorderStroke(1.5.dp, OutlineVariant),
+                        interactionSource = addAppInteraction,
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(SurfaceContainerHigh)
-                            .border(1.5.dp, OutlineVariant, CircleShape)
-                            .clickable {
-                                customAppName = ""
-                                showAddAppDialog = true
-                            },
-                        contentAlignment = Alignment.Center
+                            .size(58.dp)
+                            .m3PressScale(addAppInteraction, scaleDown = 0.92f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Add Custom App",
-                            tint = OnSurface
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Add Custom App",
+                                tint = OnSurface
+                            )
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Sticky Bottom Save Action CTA Button
+        // Sticky Big Bold Green M3 Button CTA
+        val saveInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(PureBlack)
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
                 .navigationBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(GreenSettled)
-                    .bentoClickable(scaleDown = 0.96f) {
-                        if (draft.isRecordingVoice) {
-                            viewModel.stopRecordingVoiceNote(context)
-                        }
-                        val amt = draft.amountText.toDoubleOrNull() ?: 0.0
-                        if (amt <= 0.0) {
-                            viewModel.showToastMessage("Enter amount")
+            Button(
+                onClick = {
+                    if (isTranscribing) speechController.stop()
+                    if (draft.isRecordingVoice) viewModel.stopRecordingVoiceNote(context)
+                    val amt = draft.amountText.toDoubleOrNull() ?: 0.0
+                    if (amt <= 0.0) {
+                        viewModel.showToastMessage("Enter amount")
+                    } else {
+                        val loc = draft.location.trim()
+                        val payee = draft.payeeName.trim().ifBlank { "Expense" }
+                        if (isEditMode) {
+                            viewModel.updateExistingTransaction(
+                                amount = amt,
+                                payeeName = payee,
+                                category = draft.category,
+                                note = draft.note,
+                                location = loc,
+                                timestamp = currentTimestamp,
+                                receiptUri = draft.receiptUri,
+                                paymentApp = draft.selectedApp
+                            )
                         } else {
-                            val loc = draft.location.trim()
-                            if (isEditMode) {
-                                viewModel.updateExistingTransaction(
-                                    amount = amt,
-                                    payeeName = draft.payeeName.trim().ifBlank { "Expense" },
-                                    category = draft.category,
-                                    note = draft.note,
-                                    location = loc,
-                                    timestamp = currentTimestamp,
-                                    receiptUri = draft.receiptUri,
-                                    paymentApp = draft.selectedApp
-                                )
-                            } else {
-                                viewModel.saveCashTransaction(
-                                    amount = amt,
-                                    payeeName = draft.payeeName.trim().ifBlank { "Expense" },
-                                    category = draft.category,
-                                    note = draft.note,
-                                    location = loc,
-                                    timestamp = currentTimestamp,
-                                    receiptUri = draft.receiptUri,
-                                    paymentApp = draft.selectedApp
-                                )
-                            }
+                            viewModel.saveCashTransaction(
+                                amount = amt,
+                                payeeName = payee,
+                                category = draft.category,
+                                note = draft.note,
+                                location = loc,
+                                timestamp = currentTimestamp,
+                                receiptUri = draft.receiptUri,
+                                paymentApp = draft.selectedApp
+                            )
                         }
                     }
-                    .padding(horizontal = 28.dp)
-                    .testTag("save_cash_action_button"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                },
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GreenSettled,
+                    contentColor = PureBlack
+                ),
+                contentPadding = PaddingValues(horizontal = 28.dp),
+                interactionSource = saveInteraction,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .m3PressScale(saveInteraction, scaleDown = 0.96f)
+                    .testTag("save_cash_action_button")
             ) {
-                Text(
-                    text = "Save",
-                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp),
-                    color = PureBlack,
-                    fontWeight = FontWeight.Black
-                )
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = if (isEditMode) "Save Changes" else "Save Cash",
-                    tint = PureBlack,
-                    modifier = Modifier.size(28.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isEditMode) "Save changes" else "Save",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp),
+                        color = PureBlack,
+                        fontWeight = FontWeight.Black
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = if (isEditMode) "Save Changes" else "Save Cash",
+                        tint = PureBlack,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
         }
     }
 
-    // Custom Location Dialog
     if (showLocationDialog) {
         var tempLoc by remember { mutableStateOf(draft.location) }
         AlertDialog(
             onDismissRequest = { showLocationDialog = false },
             title = {
                 Text(
-                    text = "Edit Location",
+                    text = "Location",
                     style = MaterialTheme.typography.titleLarge,
                     color = OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Enter location or landmark:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = OnSurfaceVariant
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceContainerHigh)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = tempLoc,
+                        onValueChange = { tempLoc = it },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
+                        cursorBrush = SolidColor(PrimaryPurple),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            if (tempLoc.isEmpty()) Text("Place or landmark", color = OnSurfaceVariant.copy(alpha = 0.55f))
+                            inner()
+                        }
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceContainerHigh)
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BasicTextField(
-                            value = tempLoc,
-                            onValueChange = { tempLoc = it },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
-                            cursorBrush = SolidColor(PrimaryPurple),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                if (tempLoc.isEmpty()) {
-                                    Text("Place", color = OnSurfaceVariant.copy(alpha = 0.5f))
-                                }
-                                inner()
-                            }
-                        )
-                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val trimmed = tempLoc.trim()
-                        if (trimmed.isNotBlank()) {
-                            viewModel.updateDraftLocation(trimmed)
-                        }
+                        if (trimmed.isNotBlank()) viewModel.updateDraftLocation(trimmed)
                         showLocationDialog = false
                     }
                 ) {
@@ -1133,7 +1182,7 @@ fun RecordCashScreen(
                 }
             },
             containerColor = SurfaceContainer,
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(24.dp)
         )
     }
 
@@ -1141,44 +1190,37 @@ fun RecordCashScreen(
         AlertDialog(
             onDismissRequest = { showAddAppDialog = false },
             containerColor = SurfaceContainer,
-            shape = RoundedCornerShape(20.dp),
-            title = {
-                Text("Add Custom Payment App", color = OnSurface, fontWeight = FontWeight.Bold)
-            },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Add App", color = OnSurface, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter the name of your payment app (e.g. CRED, BHIM, Card):", color = OnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    BasicTextField(
-                        value = customAppName,
-                        onValueChange = { customAppName = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface, fontWeight = FontWeight.Bold),
-                        cursorBrush = SolidColor(PrimaryPurple),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceContainerHigh)
-                            .padding(14.dp),
-                        decorationBox = { inner ->
-                            if (customAppName.isEmpty()) {
-                                Text("e.g., CRED", color = OnSurfaceVariant.copy(alpha = 0.5f))
-                            }
-                            inner()
-                        }
-                    )
-                }
+                BasicTextField(
+                    value = customAppName,
+                    onValueChange = { customAppName = it },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface, fontWeight = FontWeight.Bold),
+                    cursorBrush = SolidColor(PrimaryPurple),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceContainerHigh)
+                        .padding(14.dp),
+                    decorationBox = { inner ->
+                        if (customAppName.isEmpty()) Text("CRED, BHIM, Card...", color = OnSurfaceVariant.copy(alpha = 0.55f))
+                        inner()
+                    }
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (customAppName.isBlank()) {
-                            viewModel.showToastMessage("Please enter an app name")
-                        } else {
+                        if (customAppName.isBlank()) viewModel.showToastMessage("Enter app name")
+                        else {
                             viewModel.addCustomPaymentApp(customAppName)
                             showAddAppDialog = false
                         }
                     }
                 ) {
-                    Text("Add & Select", color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                    Text("Add", color = PrimaryPurple, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1191,61 +1233,188 @@ fun RecordCashScreen(
 }
 
 @Composable
+private fun AddStatusChip(
+    label: String,
+    selected: Boolean,
+    activeColor: Color,
+    activeTextColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) activeColor else SurfaceContainerHigh,
+        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+        label = "status_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) activeTextColor else OnSurfaceVariant,
+        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+        label = "status_fg"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = bg,
+        border = BorderStroke(
+            1.dp,
+            if (selected) activeColor else OutlineVariant.copy(alpha = 0.3f)
+        ),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .height(38.dp)
+            .m3PressScale(interactionSource, scaleDown = 0.94f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = fg,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = fg,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddMetaTile(
+    icon: ImageVector,
+    iconTint: Color,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = SurfaceContainer,
+        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.32f)),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .height(64.dp)
+            .m3PressScale(interactionSource, scaleDown = 0.95f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = iconTint,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OnSurfaceVariant,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                color = SurfaceWhite,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun PaymentAppChip(
     name: String,
     isSelected: Boolean,
     onClick: () -> Unit,
-    logoUrl: String? = null,
     customBg: Color = SurfaceWhite,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    icon: ImageVector? = null,
     customText: String? = null,
     customTextColor: Color = SurfaceWhite
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.04f else 1f,
+        animationSpec = PayDexMotion.SpatialSpring,
+        label = "app_scale"
+    )
+
     Box(
         modifier = Modifier
-            .size(56.dp)
-            .clickable(onClick = onClick)
+            .size(64.dp)
+            .scale(scale)
     ) {
-        Box(
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            color = customBg,
+            border = BorderStroke(
+                width = if (isSelected) 2.5.dp else 0.dp,
+                color = if (isSelected) PrimaryPurple else Color.Transparent
+            ),
+            interactionSource = interactionSource,
             modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(customBg)
-                .border(
-                    width = if (isSelected) 2.5.dp else 0.dp,
-                    color = if (isSelected) PrimaryPurple else Color.Transparent,
-                    shape = RoundedCornerShape(18.dp)
-                ),
-            contentAlignment = Alignment.Center
+                .align(Alignment.BottomStart)
+                .size(58.dp)
+                .m3PressScale(interactionSource, scaleDown = 0.92f)
         ) {
-            if (logoUrl != null) {
-                AsyncImage(
-                    model = logoUrl,
-                    contentDescription = name,
-                    modifier = Modifier.size(44.dp)
-                )
-            } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = name,
-                    tint = if (customBg == SurfaceWhite) PureBlack else SurfaceWhite,
-                    modifier = Modifier.size(32.dp)
-                )
-            } else if (customText != null) {
-                Text(
-                    text = customText,
-                    fontWeight = FontWeight.Black,
-                    color = customTextColor,
-                    fontSize = 14.sp
-                )
+            Box(contentAlignment = Alignment.Center) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = name,
+                        tint = if (customBg == SurfaceWhite) PureBlack else SurfaceWhite,
+                        modifier = Modifier.size(28.dp)
+                    )
+                } else if (customText != null) {
+                    Text(
+                        text = customText,
+                        fontWeight = FontWeight.Black,
+                        color = customTextColor,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
-        // Selected checkmark badge
-        if (isSelected) {
+        AnimatedVisibility(
+            visible = isSelected,
+            enter = scaleIn(PayDexMotion.SpatialSpring) + fadeIn(),
+            exit = scaleOut(tween(120)) + fadeOut(tween(120)),
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
                     .size(22.dp)
                     .clip(CircleShape)
                     .background(GreenSettled)
@@ -1256,7 +1425,7 @@ private fun PaymentAppChip(
                     imageVector = Icons.Filled.Check,
                     contentDescription = "Selected",
                     tint = PureBlack,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(13.dp)
                 )
             }
         }

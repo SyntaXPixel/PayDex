@@ -29,11 +29,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,7 @@ import com.example.ui.components.PulsingDot
 import com.example.ui.components.ThemedProfileAvatar
 import com.example.ui.components.bentoClickable
 import com.example.ui.components.getCategoryIcon
+import com.example.ui.components.m3PressScale
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.topographicTexture
 import com.example.ui.theme.AmberOwed
@@ -220,66 +224,74 @@ fun HomeScreen(
                     )
                 }
 
-                // Pending Full-Width Card
-                Box(
+                // Pending Full-Width Card (M3 Surface with native ripple + spring press)
+                val pendingInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { viewModel.openBentoLedger(BentoLedgerType.PENDING_DUES) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = SecondaryBlue,
+                    interactionSource = pendingInteraction,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(132.dp)
                         .staggeredEntrance(3)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(SecondaryBlue)
-                        .topographicTexture(Color.White.copy(alpha = 0.14f))
-                        .bentoClickable(scaleDown = 0.97f) { viewModel.openBentoLedger(BentoLedgerType.PENDING_DUES) }
-                        .padding(22.dp)
-                        .testTag("card_pending_dues"),
-                    contentAlignment = Alignment.TopStart
+                        .m3PressScale(pendingInteraction, scaleDown = 0.97f)
+                        .testTag("card_pending_dues")
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .topographicTexture(Color.White.copy(alpha = 0.14f))
+                            .padding(22.dp),
+                        contentAlignment = Alignment.TopStart
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(SurfaceWhite.copy(alpha = 0.22f)),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(SurfaceWhite.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Schedule,
+                                        contentDescription = "Pending",
+                                        tint = SurfaceWhite,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Filled.Schedule,
-                                    contentDescription = "Pending",
-                                    tint = SurfaceWhite,
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = "Open",
+                                    tint = SurfaceWhite.copy(alpha = 0.85f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Open",
-                                tint = SurfaceWhite.copy(alpha = 0.85f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AnimatedCountText(
-                                count = pendingCount,
-                                style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
-                                color = SurfaceWhite
-                            )
-                            Text(
-                                text = "Due",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = SurfaceWhite.copy(alpha = 0.88f),
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AnimatedCountText(
+                                    count = pendingCount,
+                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
+                                    color = SurfaceWhite
+                                )
+                                Text(
+                                    text = "Due",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = SurfaceWhite.copy(alpha = 0.88f),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -530,50 +542,57 @@ private fun BentoAmountCard(
         else -> 32.sp
     }
 
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(backgroundColor)
-            .topographicTexture(contentColor.copy(alpha = 0.12f))
-            .bentoClickable(scaleDown = 0.96f, onClick = onClick)
-            .padding(20.dp),
-        contentAlignment = Alignment.TopStart
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        color = backgroundColor,
+        interactionSource = interactionSource,
+        modifier = modifier.m3PressScale(interactionSource, scaleDown = 0.96f)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .topographicTexture(contentColor.copy(alpha = 0.12f))
+                .padding(20.dp),
+            contentAlignment = Alignment.TopStart
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(contentColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = labelText,
-                    tint = contentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column {
-                AnimatedRupeeText(
-                    amount = amount,
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = statFontSize,
-                        fontWeight = FontWeight.Black
-                    ),
-                    color = contentColor
-                )
-                Text(
-                    text = labelText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor.copy(alpha = 0.86f),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(contentColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = labelText,
+                        tint = contentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column {
+                    AnimatedRupeeText(
+                        amount = amount,
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = statFontSize,
+                            fontWeight = FontWeight.Black
+                        ),
+                        color = contentColor
+                    )
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentColor.copy(alpha = 0.86f),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

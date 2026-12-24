@@ -1,9 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,13 +59,17 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Transcribe
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.components.PayDexMotion
 import com.example.ui.components.PulsingDot
 import com.example.ui.components.bentoClickable
 import com.example.ui.components.staggeredEntrance
@@ -102,6 +111,7 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.PayDexViewModel
+import com.example.util.SpeechToTextController
 
 @Composable
 fun EnterAmountScreen(
@@ -114,6 +124,74 @@ fun EnterAmountScreen(
 
     var showAddAppDialog by remember { mutableStateOf(false) }
     var customAppName by remember { mutableStateOf("") }
+    var isTranscribing by remember { mutableStateOf(false) }
+    var noteBeforeDictation by remember { mutableStateOf("") }
+
+    val speechFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                val base = draft.note.trim()
+                viewModel.updateDraftNote(if (base.isEmpty()) spoken else "$base $spoken")
+            }
+        }
+    }
+
+    val speechController = remember(context) {
+        SpeechToTextController(
+            context = context,
+            onListeningChanged = { listening -> isTranscribing = listening },
+            onResult = { spoken ->
+                val base = noteBeforeDictation.trim()
+                viewModel.updateDraftNote(if (base.isEmpty()) spoken else "$base $spoken")
+            },
+            onError = { msg -> viewModel.showToastMessage(msg) }
+        )
+    }
+
+    DisposableEffect(speechController) {
+        onDispose { speechController.destroy() }
+    }
+
+    fun startTranscribe() {
+        if (draft.isRecordingVoice) viewModel.stopRecordingVoiceNote(context)
+        noteBeforeDictation = draft.note
+        if (speechController.isAvailable()) {
+            speechController.start()
+        } else {
+            try {
+                speechFallbackLauncher.launch(SpeechToTextController.buildFallbackIntent())
+            } catch (_: Exception) {
+                viewModel.showToastMessage("Speech recognition unavailable")
+            }
+        }
+    }
+
+    val transcribePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) startTranscribe()
+        else viewModel.showToastMessage("Microphone permission required")
+    }
+
+    fun handleTranscribeClick() {
+        if (isTranscribing) {
+            speechController.stop()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) startTranscribe()
+        else transcribePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -444,14 +522,19 @@ fun EnterAmountScreen(
 
             // Context Capture Section
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Note Input Pill
+                // Note Input Pill with dedicated voice-to-text transcribe icon
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                         .clip(CircleShape)
                         .background(SurfaceContainerHigh)
-                        .padding(horizontal = 20.dp),
+                        .border(
+                            width = if (isTranscribing) 1.5.dp else 1.dp,
+                            color = if (isTranscribing) ErrorColor.copy(alpha = 0.8f) else OutlineVariant.copy(alpha = 0.25f),
+                            shape = CircleShape
+                        )
+                        .padding(start = 20.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicTextField(
@@ -459,33 +542,41 @@ fun EnterAmountScreen(
                         onValueChange = { viewModel.updateDraftNote(it) },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
                         cursorBrush = SolidColor(PrimaryPurple),
+                        singleLine = true,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("add_note_input"),
                         decorationBox = { innerTextField ->
                             if (draft.note.isEmpty()) {
                                 Text(
-                                    text = "Note",
+                                    text = if (isTranscribing) "Listening..." else "Note",
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = OnSurfaceVariant.copy(alpha = 0.6f)
+                                    color = if (isTranscribing) ErrorColor else OnSurfaceVariant.copy(alpha = 0.6f)
                                 )
                             }
                             innerTextField()
                         }
                     )
 
-                    IconButton(
-                        onClick = { handleVoiceButtonClick() },
-                        modifier = Modifier.size(36.dp)
+                    val transcribeBg by animateColorAsState(
+                        targetValue = if (isTranscribing) ErrorColor else PrimaryPurple.copy(alpha = 0.16f),
+                        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+                        label = "pay_transcribe_bg"
+                    )
+                    FilledTonalIconButton(
+                        onClick = { handleTranscribeClick() },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = transcribeBg,
+                            contentColor = if (isTranscribing) PureBlack else PrimaryPurple
+                        ),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("pay_note_transcribe_button")
                     ) {
                         Icon(
-                            imageVector = if (draft.isRecordingVoice) Icons.Filled.Stop else Icons.Filled.Mic,
-                            contentDescription = "Voice Dictate",
-                            tint = when {
-                                draft.isRecordingVoice -> ErrorColor
-                                draft.hasVoiceNote -> PrimaryPurple
-                                else -> OnSurfaceVariant
-                            }
+                            imageVector = if (isTranscribing) Icons.Filled.Stop else Icons.Filled.Transcribe,
+                            contentDescription = "Transcribe voice to text",
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

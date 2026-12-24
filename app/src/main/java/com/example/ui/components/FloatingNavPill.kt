@@ -26,9 +26,12 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,7 +94,7 @@ fun FloatingNavPill(
             val slotWidth = maxWidth / items.size
             val indicatorOffset by animateDpAsState(
                 targetValue = slotWidth * currentDestination.index,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                animationSpec = spring(dampingRatio = 0.76f, stiffness = 460f),
                 label = "nav_indicator_offset"
             )
 
@@ -139,26 +142,26 @@ fun FloatingScanQrButton(
             .padding(bottom = 86.dp, end = 22.dp),
         contentAlignment = Alignment.BottomEnd
     ) {
-        Box(
+        val interactionSource = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = NavPillWhite,
+            shadowElevation = 12.dp,
+            interactionSource = interactionSource,
             modifier = Modifier
                 .size(58.dp)
-                .shadow(
-                    elevation = 14.dp,
-                    shape = CircleShape,
-                    spotColor = BrandYellow.copy(alpha = 0.35f)
-                )
-                .clip(CircleShape)
-                .background(NavPillWhite)
-                .bentoClickable(scaleDown = 0.92f, onClick = onClick)
-                .testTag("floating_scan_qr_fab"),
-            contentAlignment = Alignment.Center
+                .m3PressScale(interactionSource, scaleDown = 0.92f)
+                .testTag("floating_scan_qr_fab")
         ) {
-            Icon(
-                imageVector = Icons.Filled.QrCodeScanner,
-                contentDescription = "Scan",
-                tint = BrandYellow,
-                modifier = Modifier.size(28.dp)
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.QrCodeScanner,
+                    contentDescription = "Scan",
+                    tint = BrandYellow,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
     }
 }

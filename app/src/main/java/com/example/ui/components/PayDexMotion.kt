@@ -44,8 +44,8 @@ import java.text.DecimalFormat
 import kotlin.math.roundToInt
 
 /**
- * Shared PayDex motion language (Corporate/Premium archetype).
- * Signature curve: MD3 Emphasized decelerate for entrances, MD3 Accelerate for exits.
+ * Shared PayDex motion language powered by Material 3 Expressive spring physics
+ * and Emphasized easing curves for crisp, lightweight transitions.
  */
 object PayDexMotion {
     val EmphasizedDecel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -53,18 +53,30 @@ object PayDexMotion {
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
     const val DURATION_QUICK = 150
-    const val DURATION_CARD = 280
-    const val DURATION_SCREEN = 320
-    const val DURATION_MODAL = 300
+    const val DURATION_CARD = 240
+    const val DURATION_SCREEN = 260
+    const val DURATION_MODAL = 260
+
+    // Material 3 Spatial (physical movement, scale, position) springs
+    val SpatialSpring = spring<Float>(
+        dampingRatio = 0.76f,
+        stiffness = 440f
+    )
+
+    // Material 3 Effects (alpha, color, subtle state changes - zero overshoot)
+    val EffectsSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 600f
+    )
 
     val PressSpring = spring<Float>(
-        dampingRatio = 0.72f,
-        stiffness = Spring.StiffnessMediumLow
+        dampingRatio = 0.7f,
+        stiffness = 500f
     )
 
     val LayoutSpring = spring<Float>(
-        dampingRatio = 0.82f,
-        stiffness = Spring.StiffnessMedium
+        dampingRatio = 0.8f,
+        stiffness = Spring.StiffnessMediumLow
     )
 }
 
@@ -73,8 +85,8 @@ object PayDexMotion {
  */
 fun Modifier.staggeredEntrance(
     index: Int,
-    stepDelayMs: Long = 40L,
-    distanceDp: Dp = 18.dp
+    stepDelayMs: Long = 28L,
+    distanceDp: Dp = 14.dp
 ): Modifier = composed {
     val density = LocalDensity.current
     val initialOffsetPx = with(density) { distanceDp.toPx() }
@@ -82,26 +94,50 @@ fun Modifier.staggeredEntrance(
     val translateAnim = remember { Animatable(initialOffsetPx) }
 
     LaunchedEffect(Unit) {
-        val clampedDelay = (index * stepDelayMs).coerceAtMost(280L)
+        val clampedDelay = (index * stepDelayMs).coerceAtMost(180L)
         if (clampedDelay > 0L) delay(clampedDelay)
         alphaAnim.animateTo(
             targetValue = 1f,
-            animationSpec = tween(PayDexMotion.DURATION_CARD, easing = PayDexMotion.EmphasizedDecel)
+            animationSpec = PayDexMotion.EffectsSpring
         )
     }
 
     LaunchedEffect(Unit) {
-        val clampedDelay = (index * stepDelayMs).coerceAtMost(280L)
+        val clampedDelay = (index * stepDelayMs).coerceAtMost(180L)
         if (clampedDelay > 0L) delay(clampedDelay)
         translateAnim.animateTo(
             targetValue = 0f,
-            animationSpec = tween(PayDexMotion.DURATION_CARD + 40, easing = PayDexMotion.EmphasizedDecel)
+            animationSpec = PayDexMotion.SpatialSpring
         )
     }
 
     this.graphicsLayer {
         alpha = alphaAnim.value
         translationY = translateAnim.value
+    }
+}
+
+/**
+ * Tactile spring-based press scale for M3 Surface/Button components that already own ripple feedback.
+ */
+fun Modifier.m3PressScale(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    scaleDown: Float = 0.96f
+): Modifier = composed {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = remember { Animatable(1f) }
+
+    LaunchedEffect(isPressed, enabled) {
+        scale.animateTo(
+            targetValue = if (isPressed && enabled) scaleDown else 1f,
+            animationSpec = PayDexMotion.PressSpring
+        )
+    }
+
+    this.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
     }
 }
 
