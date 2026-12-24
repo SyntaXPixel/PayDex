@@ -1,0 +1,308 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Edit Transaction</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "on-surface-variant": "#cac4d7",
+                "surface-tint": "#cabeff",
+                "on-tertiary-container": "#432100",
+                "primary": "#cabeff",
+                "outline-variant": "#484555",
+                "surface-white": "#FFFFFF",
+                "on-primary": "#320099",
+                "surface-dim": "#131313",
+                "on-secondary-fixed-variant": "#004a76",
+                "on-secondary-fixed": "#001d33",
+                "on-primary-fixed": "#1d0061",
+                "secondary": "#96ccff",
+                "tertiary-fixed-dim": "#ffb77a",
+                "inverse-surface": "#e5e2e1",
+                "error-container": "#93000a",
+                "on-error": "#690005",
+                "tertiary": "#ffb77a",
+                "on-tertiary-fixed-variant": "#6d3a00",
+                "on-surface": "#e5e2e1",
+                "on-background": "#e5e2e1",
+                "green-settled": "#6DD400",
+                "primary-fixed": "#e6deff",
+                "background": "#131313",
+                "outline": "#938ea0",
+                "surface-container-high": "#2a2a2a",
+                "surface-container-highest": "#353534",
+                "primary-container": "#957cff",
+                "surface-container-lowest": "#0e0e0e",
+                "secondary-fixed-dim": "#96ccff",
+                "surface-variant": "#353534",
+                "amber-owed": "#F5A623",
+                "surface-container-low": "#1c1b1b",
+                "on-secondary": "#003353",
+                "on-tertiary": "#4c2700",
+                "on-primary-container": "#2b0087",
+                "surface-bright": "#3a3939",
+                "surface-container": "#201f1f",
+                "inverse-on-surface": "#313030",
+                "on-error-container": "#ffdad6",
+                "error": "#ffb4ab",
+                "on-secondary-container": "#002c49",
+                "secondary-fixed": "#cee5ff",
+                "primary-fixed-dim": "#cabeff",
+                "secondary-container": "#2497e4",
+                "on-primary-fixed-variant": "#491ec2",
+                "tertiary-fixed": "#ffdcc2",
+                "tertiary-container": "#d27c21",
+                "on-tertiary-fixed": "#2e1500",
+                "orange-payment": "#E8521A",
+                "surface": "#131313",
+                "inverse-primary": "#623fda"
+        },
+        "borderRadius": {
+                "DEFAULT": "0.25rem",
+                "lg": "0.5rem",
+                "xl": "0.75rem",
+                "full": "9999px"
+        },
+        "spacing": {
+                "container-margin": "20px",
+                "base-unit": "4px",
+                "card-gap": "12px",
+                "card-padding": "24px"
+        },
+        "fontFamily": {
+                "card-label": [
+                        "Hanken Grotesk"
+                ],
+                "hero-stat": [
+                        "Hanken Grotesk"
+                ],
+                "greeting": [
+                        "Hanken Grotesk"
+                ],
+                "app-title": [
+                        "Hanken Grotesk"
+                ],
+                "hero-stat-mobile": [
+                        "Hanken Grotesk"
+                ]
+        },
+        "fontSize": {
+                "card-label": [
+                        "14px",
+                        {
+                                "lineHeight": "1.4",
+                                "letterSpacing": "0.01em",
+                                "fontWeight": "500"
+                        }
+                ],
+                "hero-stat": [
+                        "48px",
+                        {
+                                "lineHeight": "1.1",
+                                "letterSpacing": "-0.02em",
+                                "fontWeight": "900"
+                        }
+                ],
+                "greeting": [
+                        "26px",
+                        {
+                                "lineHeight": "1.2",
+                                "fontWeight": "700"
+                        }
+                ],
+                "app-title": [
+                        "20px",
+                        {
+                                "lineHeight": "1.2",
+                                "fontWeight": "700"
+                        }
+                ],
+                "hero-stat-mobile": [
+                        "32px",
+                        {
+                                "lineHeight": "1.1",
+                                "letterSpacing": "-0.01em",
+                                "fontWeight": "900"
+                        }
+                ]
+        }
+},
+    },
+  }
+</script>
+<style>
+  body {
+    background-color: #131313; /* background */
+    color: #e5e2e1; /* on-background */
+    font-family: 'Hanken Grotesk', sans-serif;
+  }
+  .bento-card {
+    border-radius: 24px;
+    background-color: #201f1f; /* surface-container */
+  }
+</style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="antialiased overflow-hidden">
+<div class="relative flex h-screen w-full flex-col bg-background">
+<!-- Faux Background Content (Dimmed) -->
+<div class="absolute inset-0 opacity-20 pointer-events-none p-container-margin flex flex-col gap-card-gap">
+<!-- Placeholder background content for context -->
+<div class="w-full h-32 bg-surface-container rounded-[24px]"></div>
+<div class="w-full h-64 bg-surface-container rounded-[24px]"></div>
+</div>
+<!-- Bottom Sheet Overlay -->
+<div class="flex absolute top-0 left-0 h-full w-full flex-col justify-end items-stretch bg-black/60 z-50">
+<!-- Bottom Sheet Container -->
+<div class="flex flex-col items-stretch bg-surface-container-high rounded-t-[32px] overflow-hidden shadow-2xl max-h-[795px]">
+<!-- Drag Handle -->
+<button aria-label="Close bottom sheet" class="flex h-8 w-full items-center justify-center pt-4 pb-2">
+<div class="h-1.5 w-12 rounded-full bg-surface-variant"></div>
+</button>
+<div class="flex-1 overflow-y-auto px-container-margin pb-[100px] no-scrollbar">
+<div class="flex justify-between items-center mb-6 mt-2">
+<h3 class="text-on-surface font-app-title text-app-title">Edit Transaction</h3>
+<button class="text-on-surface-variant hover:text-on-surface p-2">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+</div>
+<form class="flex flex-col gap-4"><!-- Amount -->
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Amount</span>
+<div class="relative">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface text-xl font-bold">$</span>
+<input class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-hero-stat-mobile text-2xl py-3 pl-10 pr-4 focus:ring-2 focus:ring-primary focus:outline-none transition-shadow" inputmode="decimal" type="text" value="42.50">
+</div>
+</label>
+<!-- Voice Note -->
+<div class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Voice Note</span>
+<button class="flex items-center gap-3 w-full bg-surface-container-highest/50 border border-outline-variant/30 rounded-xl p-3 text-on-surface-variant hover:bg-surface-container-highest transition-colors" type="button">
+<span class="material-symbols-outlined text-primary">mic</span>
+<span class="text-sm">Add Voice Note</span>
+</button>
+</div>
+<!-- Paid via -->
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Paid via</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-secondary text-xl" data-icon="account_balance_wallet">account_balance_wallet</span>
+<select class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-sm py-3 pl-11 pr-8 appearance-none focus:ring-2 focus:ring-primary focus:outline-none">
+<option value="gpay">GPay</option>
+<option value="phonepe">PhonePe</option>
+<option value="cash">Cash</option>
+<option value="card">Credit/Debit Card</option>
+</select>
+<span class="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none" data-icon="arrow_drop_down">arrow_drop_down</span>
+</div>
+</label>
+<!-- Note (Empty State) -->
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Note</span>
+<textarea class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-sm p-3 resize-none focus:ring-2 focus:ring-primary focus:outline-none placeholder-on-surface-variant/50" placeholder="Add a note..." rows="2"></textarea>
+</label>
+<!-- Payee Info (Empty State) -->
+<div class="flex flex-col gap-3">
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Payee</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl" data-icon="store">store</span>
+<input class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-sm py-3 pl-11 pr-4 focus:ring-2 focus:ring-primary focus:outline-none" placeholder="Merchant or person name" type="text" value="">
+</div>
+</label>
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Payee UPI ID</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl" data-icon="alternate_email">alternate_email</span>
+<input class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-sm py-3 pl-11 pr-4 focus:ring-2 focus:ring-primary focus:outline-none" placeholder="upi@id" type="text" value="">
+</div>
+</label>
+</div>
+<!-- Category and Location -->
+<div class="grid grid-cols-2 gap-3">
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Category</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-tertiary text-xl" data-icon="restaurant">restaurant</span>
+<select class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-sm py-3 pl-11 pr-8 appearance-none focus:ring-2 focus:ring-primary focus:outline-none">
+<option value="food">Food &amp; Drink</option>
+<option value="rent">Rent</option>
+</select>
+<span class="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none" data-icon="arrow_drop_down">arrow_drop_down</span>
+</div>
+</label>
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Location</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl" data-icon="location_on">location_on</span>
+<input class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-sm py-3 pl-11 pr-4 focus:ring-2 focus:ring-primary focus:outline-none" placeholder="Where was this?" type="text" value="">
+</div>
+</label>
+</div>
+<!-- Date & Time -->
+<div class="grid grid-cols-2 gap-3">
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Date</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl" data-icon="calendar_today">calendar_today</span>
+<input class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-[12px] py-3 pl-11 pr-2 focus:ring-2 focus:ring-primary focus:outline-none appearance-none" type="date" value="2023-10-24">
+</div>
+</label>
+<label class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Time</span>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl" data-icon="schedule">schedule</span>
+<input class="w-full bg-surface-container-highest border-none rounded-xl text-on-surface font-card-label text-[12px] py-3 pl-11 pr-2 focus:ring-2 focus:ring-primary focus:outline-none appearance-none" type="time" value="19:30">
+</div>
+</label>
+</div>
+<!-- Receipt (Empty State) -->
+<div class="flex flex-col">
+<span class="text-on-surface-variant font-card-label text-card-label mb-1 uppercase tracking-wider text-[10px]">Receipt Pic</span>
+<button class="w-full border-2 border-dashed border-outline-variant/50 rounded-xl p-6 flex flex-col items-center justify-center gap-2 hover:bg-surface-container-highest/50 transition-colors group" type="button">
+<div class="bg-surface-container p-3 rounded-full group-hover:scale-110 transition-transform">
+<span class="material-symbols-outlined text-primary text-2xl" data-icon="add_a_photo">add_a_photo</span>
+</div>
+<span class="text-on-surface-variant font-card-label text-xs">Click to add receipt image</span>
+</button>
+</div></form>
+</div>
+<!-- Sticky Save Button -->
+<div class="absolute bottom-0 left-0 w-full p-container-margin bg-gradient-to-t from-surface-container-high via-surface-container-high to-transparent pt-10">
+<button class="w-full bg-primary text-on-primary font-app-title text-lg py-4 rounded-full active:scale-[0.98] transition-transform shadow-[0_8px_32px_rgba(202,190,255,0.2)]">
+            Save Changes
+        </button>
+</div>
+</div>
+</div>
+</div>
+<style>
+  /* Hide scrollbar for Chrome, Safari and Opera */
+  .no-scrollbar::-webkit-scrollbar {
+      display: none;
+  }
+  /* Hide scrollbar for IE, Edge and Firefox */
+  .no-scrollbar {
+      -ms-overflow-style: none;  /* IE and Edge */
+      scrollbar-width: none;  /* Firefox */
+  }
+  
+  /* Make date/time inputs look better on mobile */
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(1);
+      opacity: 0.5;
+  }
+</style>
+</body></html>

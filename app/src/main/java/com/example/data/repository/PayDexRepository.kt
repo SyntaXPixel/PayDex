@@ -1,0 +1,90 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.data.dao.TransactionDao
+import com.example.data.model.ContactEntity
+import com.example.data.model.ContactItem
+import com.example.data.model.GroupEntity
+import com.example.data.model.SplitShareEntity
+import com.example.data.model.TransactionEntity
+import com.example.data.model.UserProfile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class PayDexRepository(
+    private val dao: TransactionDao,
+    private val context: Context? = null
+) {
+    val appContext: Context? get() = context
+
+    private val prefs by lazy {
+        context?.getSharedPreferences("paydex_prefs", Context.MODE_PRIVATE)
+    }
+
+    val allTransactions: Flow<List<TransactionEntity>> = dao.getAllTransactions()
+    val allSplitShares: Flow<List<SplitShareEntity>> = dao.getAllSplitShares()
+    val allContacts: Flow<List<ContactItem>> = dao.getAllContacts().map { list ->
+        list.map { it.toContactItem() }
+    }
+    val allGroupEntities: Flow<List<GroupEntity>> = dao.getAllGroups()
+
+    fun getTransactionById(id: Long): Flow<TransactionEntity?> = dao.getTransactionById(id)
+    fun getSplitSharesForTransaction(txId: Long): Flow<List<SplitShareEntity>> = dao.getSplitSharesForTransaction(txId)
+
+    suspend fun insertTransaction(transaction: TransactionEntity): Long = dao.insertTransaction(transaction)
+    suspend fun updateTransaction(transaction: TransactionEntity) = dao.updateTransaction(transaction)
+    suspend fun updateTransactionSettlement(id: Long, isSettled: Boolean, txType: String) =
+        dao.updateTransactionSettlement(id, isSettled, txType)
+
+    suspend fun deleteTransaction(id: Long) {
+        dao.deleteTransactionById(id)
+        dao.deleteSplitSharesForTransaction(id)
+    }
+
+    suspend fun insertSplitShares(shares: List<SplitShareEntity>) = dao.insertSplitShares(shares)
+    suspend fun deleteSplitSharesForTransaction(txId: Long) = dao.deleteSplitSharesForTransaction(txId)
+    suspend fun updateSplitShare(share: SplitShareEntity) = dao.updateSplitShare(share)
+    suspend fun updateSplitShareSettled(shareId: Long, isSettled: Boolean) = dao.updateSplitShareSettled(shareId, isSettled)
+    suspend fun settleAllSharesForParticipant(name: String) = dao.settleAllSharesForParticipant(name)
+    suspend fun settleAllSharesForParticipantByIdOrName(participantId: String, name: String) =
+        dao.settleAllSharesForParticipantByIdOrName(participantId, name)
+    suspend fun settleAllSharesForTransaction(txId: Long) = dao.settleAllSharesForTransaction(txId)
+    suspend fun updateSplitShareNudged(shareId: Long, timestamp: Long) = dao.updateSplitShareNudged(shareId, timestamp)
+
+    // Contacts CRUD
+    suspend fun insertContact(contact: ContactEntity) = dao.insertContact(contact)
+    suspend fun updateContact(contact: ContactEntity) = dao.updateContact(contact)
+    suspend fun deleteContactById(contactId: String) = dao.deleteContactById(contactId)
+
+    // Groups CRUD
+    suspend fun insertGroup(group: GroupEntity) = dao.insertGroup(group)
+    suspend fun updateGroup(group: GroupEntity) = dao.updateGroup(group)
+    suspend fun deleteGroupById(groupId: String) = dao.deleteGroupById(groupId)
+
+    // User Profile Persistence (clean empty defaults — zero mock identity)
+    fun loadUserProfile(): UserProfile {
+        val p = prefs ?: return UserProfile()
+        return UserProfile(
+            name = p.getString("user_name", "") ?: "",
+            upiId = p.getString("user_upi", "") ?: "",
+            defaultApp = p.getString("default_app", "GPay") ?: "GPay"
+        )
+    }
+
+    fun saveUserProfile(profile: UserProfile) {
+        prefs?.edit()
+            ?.putString("user_name", profile.name)
+            ?.putString("user_upi", profile.upiId)
+            ?.putString("default_app", profile.defaultApp)
+            ?.apply()
+    }
+
+    fun loadCustomPaymentApps(): List<String> {
+        val raw = prefs?.getString("custom_apps", "") ?: ""
+        return if (raw.isBlank()) emptyList() else raw.split(",").filter { it.isNotBlank() }
+    }
+
+    fun saveCustomPaymentApps(apps: List<String>) {
+        prefs?.edit()?.putString("custom_apps", apps.joinToString(","))?.apply()
+    }
+}

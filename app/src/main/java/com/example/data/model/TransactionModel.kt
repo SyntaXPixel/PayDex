@@ -1,0 +1,107 @@
+package com.example.data.model
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "transactions")
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val payeeName: String,
+    val payeeUpiId: String,
+    val amount: Double,
+    val timestamp: Long,
+    val paymentApp: String = "GPay", // GPay, PhonePe, Paytm, Amazon, Cash, or custom
+    val category: String = "Food & Drink", // Food & Drink, Dinner, Rent, Shopping, Utilities
+    val location: String = "",
+    val note: String = "",
+    val hasVoiceNote: Boolean = false,
+    val voiceNoteDurationSec: Int = 12,
+    val voiceFilePath: String? = null,
+    val receiptUri: String? = null,
+    val transactionType: String = "SOLO", // SOLO, SPLIT, PENDING
+    val isOwedToUser: Boolean = false,
+    val isSettled: Boolean = false,
+    val groupId: String? = null
+)
+
+@Entity(tableName = "split_shares")
+data class SplitShareEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val transactionId: Long,
+    val participantId: String = "",
+    val participantName: String,
+    val participantUpiId: String = "",
+    val participantAvatarUrl: String? = null,
+    val shareAmount: Double,
+    val isSettled: Boolean = false,
+    val isCurrentUser: Boolean = false,
+    val lastNudgedAt: Long = 0L
+)
+
+@Entity(tableName = "contacts")
+data class ContactEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val upiId: String,
+    val phone: String = "",
+    val avatarUrl: String? = null,
+    val initials: String = "",
+    val colorHex: String = "#7B5CF5"
+) {
+    fun toContactItem(): ContactItem = ContactItem(
+        id = id,
+        name = name,
+        upiId = upiId,
+        phone = phone,
+        avatarUrl = avatarUrl,
+        initials = initials.ifEmpty {
+            name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").uppercase()
+        },
+        colorHex = colorHex
+    )
+}
+
+@Entity(tableName = "groups")
+data class GroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val memberIdsCsv: String, // comma-separated contact IDs
+    val colorHex: String = "#7B5CF5",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class ContactItem(
+    val id: String,
+    val name: String,
+    val upiId: String,
+    val phone: String = "",
+    val avatarUrl: String?,
+    val initials: String = "",
+    val colorHex: String = "#7B5CF5"
+) {
+    fun toEntity(): ContactEntity = ContactEntity(
+        id = id,
+        name = name,
+        upiId = upiId,
+        phone = phone,
+        avatarUrl = avatarUrl,
+        initials = initials,
+        colorHex = colorHex
+    )
+}
+
+data class GroupItem(
+    val id: String,
+    val name: String,
+    val members: List<ContactItem>,
+    val colorHex: String,
+    val extraCountText: String
+)
+
+data class UserProfile(
+    val name: String = "",
+    val upiId: String = "",
+    val defaultApp: String = "GPay",
+    val avatarUrl: String? = null
+)

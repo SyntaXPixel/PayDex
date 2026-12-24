@@ -1,0 +1,6 @@
+{
+  "name": "PayDex",
+  "description": "High-velocity UPI Tracker & context notes layer with split bills and spend insights",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

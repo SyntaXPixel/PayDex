@@ -1,0 +1,202 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.ui.theme.BrandYellow
+import com.example.ui.theme.NavPillWhite
+import com.example.ui.theme.PrimaryPurple
+import com.example.ui.theme.PureBlack
+import com.example.ui.theme.SurfaceWhite
+
+enum class NavDestination(val index: Int) {
+    HOME(0),
+    JOURNAL(1),
+    PEOPLE(2),
+    GROUPS(3)
+}
+
+/**
+ * Icon-first floating navigation capsule with a smooth sliding active highlight.
+ */
+@Composable
+fun FloatingNavPill(
+    currentDestination: NavDestination,
+    onNavigate: (NavDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val items = listOf(
+        Triple(NavDestination.HOME, Icons.Filled.Home, "nav_home"),
+        Triple(NavDestination.JOURNAL, Icons.AutoMirrored.Filled.MenuBook, "nav_journal"),
+        Triple(NavDestination.PEOPLE, Icons.Filled.Group, "nav_people"),
+        Triple(NavDestination.GROUPS, Icons.Filled.Groups, "nav_groups")
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 12.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .height(60.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = CircleShape,
+                    spotColor = Color.Black.copy(alpha = 0.45f),
+                    ambientColor = Color.Black.copy(alpha = 0.35f)
+                )
+                .clip(CircleShape)
+                .background(NavPillWhite)
+                .padding(6.dp)
+        ) {
+            val slotWidth = maxWidth / items.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * currentDestination.index,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                label = "nav_indicator_offset"
+            )
+
+            // Sliding active capsule behind the selected icon
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(PrimaryPurple)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (dest, icon, tag) ->
+                    NavPillIconItem(
+                        icon = icon,
+                        contentDescription = dest.name.lowercase().replaceFirstChar { it.uppercase() },
+                        isSelected = currentDestination == dest,
+                        onClick = { onNavigate(dest) },
+                        testTag = tag,
+                        modifier = Modifier.width(slotWidth).fillMaxHeight()
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Floating Scan QR button anchored cleanly above the bottom nav capsule.
+ */
+@Composable
+fun FloatingScanQrButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = 86.dp, end = 22.dp),
+        contentAlignment = Alignment.BottomEnd
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = CircleShape,
+                    spotColor = BrandYellow.copy(alpha = 0.35f)
+                )
+                .clip(CircleShape)
+                .background(NavPillWhite)
+                .bentoClickable(scaleDown = 0.92f, onClick = onClick)
+                .testTag("floating_scan_qr_fab"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.QrCodeScanner,
+                contentDescription = "Scan",
+                tint = BrandYellow,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavPillIconItem(
+    icon: ImageVector,
+    contentDescription: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.08f else 0.96f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "pill_icon_scale"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isSelected) SurfaceWhite else PureBlack.copy(alpha = 0.72f),
+        animationSpec = tween(PayDexMotion.DURATION_QUICK, easing = PayDexMotion.StandardEasing),
+        label = "pill_icon_tint"
+    )
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .bentoClickable(scaleDown = 0.9f, onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier
+                .size(24.dp)
+                .scale(scale)
+        )
+    }
+}

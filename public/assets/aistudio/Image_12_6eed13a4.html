@@ -1,0 +1,181 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Select Group - UPI Tracker</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-tertiary-container": "#432100",
+                        "on-primary-container": "#2b0087",
+                        "primary-fixed-dim": "#cabeff",
+                        "inverse-surface": "#e5e2e1",
+                        "surface-container": "#201f1f",
+                        "amber-owed": "#F5A623",
+                        "background": "#131313",
+                        "on-secondary-fixed-variant": "#004a76",
+                        "on-primary": "#320099",
+                        "outline-variant": "#484555",
+                        "tertiary-fixed": "#ffdcc2",
+                        "inverse-primary": "#623fda",
+                        "on-secondary-fixed": "#001d33",
+                        "surface-container-highest": "#353534",
+                        "on-surface-variant": "#cac4d7",
+                        "surface-tint": "#cabeff",
+                        "on-primary-fixed-variant": "#491ec2",
+                        "surface-white": "#FFFFFF",
+                        "secondary-container": "#2497e4",
+                        "surface-variant": "#353534",
+                        "on-error": "#690005",
+                        "surface": "#131313",
+                        "tertiary": "#ffb77a",
+                        "on-secondary": "#003353",
+                        "surface-container-lowest": "#0e0e0e",
+                        "error-container": "#93000a",
+                        "on-tertiary-fixed-variant": "#6d3a00",
+                        "on-secondary-container": "#002c49",
+                        "tertiary-fixed-dim": "#ffb77a",
+                        "on-tertiary-fixed": "#2e1500",
+                        "inverse-on-surface": "#313030",
+                        "orange-payment": "#E8521A",
+                        "surface-dim": "#131313",
+                        "error": "#ffb4ab",
+                        "secondary-fixed": "#cee5ff",
+                        "surface-container-low": "#1c1b1b",
+                        "surface-bright": "#3a3939",
+                        "green-settled": "#6DD400",
+                        "on-primary-fixed": "#1d0061",
+                        "primary-container": "#957cff",
+                        "outline": "#938ea0",
+                        "primary": "#cabeff",
+                        "on-error-container": "#ffdad6",
+                        "secondary-fixed-dim": "#96ccff",
+                        "secondary": "#96ccff",
+                        "on-background": "#e5e2e1",
+                        "tertiary-container": "#d27c21",
+                        "on-tertiary": "#4c2700",
+                        "surface-container-high": "#2a2a2a",
+                        "primary-fixed": "#e6deff",
+                        "on-surface": "#e5e2e1"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px",
+                        "card": "24px"
+                    },
+                    "spacing": {
+                        "container-margin": "20px",
+                        "card-gap": "12px",
+                        "card-padding": "24px",
+                        "base-unit": "4px"
+                    },
+                    "fontFamily": {
+                        "hero-stat-mobile": ["Hanken Grotesk"],
+                        "card-label": ["Hanken Grotesk"],
+                        "hero-stat": ["Hanken Grotesk"],
+                        "greeting": ["Hanken Grotesk"],
+                        "app-title": ["Hanken Grotesk"]
+                    },
+                    "fontSize": {
+                        "hero-stat-mobile": ["32px", { "lineHeight": "1.1", "letterSpacing": "-0.01em", "fontWeight": "900" }],
+                        "card-label": ["14px", { "lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "500" }],
+                        "hero-stat": ["48px", { "lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "900" }],
+                        "greeting": ["26px", { "lineHeight": "1.2", "fontWeight": "700" }],
+                        "app-title": ["20px", { "lineHeight": "1.2", "fontWeight": "700" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: #0A0A0A; /* Overriding for pure black as requested */
+            color: white;
+            font-family: 'Hanken Grotesk', sans-serif;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+
+        .topo-pattern {
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10 10c10-5 20-5 30 0s20 10 30 10 20-5 30-10v80c-10 5-20 5-30 0s-20-10-30-10-20 5-30 10V10z' fill='none' stroke='rgba(255,255,255,0.1)' stroke-width='1'/%3E%3Cpath d='M10 20c10-5 20-5 30 0s20 10 30 10 20-5 30-10v80c-10 5-20 5-30 0s-20-10-30-10-20 5-30 10V20z' fill='none' stroke='rgba(255,255,255,0.1)' stroke-width='1'/%3E%3Cpath d='M10 30c10-5 20-5 30 0s20 10 30 10 20-5 30-10v80c-10 5-20 5-30 0s-20-10-30-10-20 5-30 10V30z' fill='none' stroke='rgba(255,255,255,0.1)' stroke-width='1'/%3E%3C/svg%3E");
+            background-size: cover;
+            background-position: top right;
+            background-repeat: no-repeat;
+        }
+    </style>
+</head>
+<body class="pb-32">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center px-container-margin py-4 w-full z-50 sticky top-0 bg-[#0A0A0A]">
+<button class="flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high hover:opacity-80 transition-opacity scale-95 active:transition-transform">
+<span class="material-symbols-outlined text-on-surface">arrow_back</span>
+</button>
+<h1 class="font-app-title text-app-title text-on-surface flex-grow text-center">Select Group</h1>
+<div class="w-10"></div> <!-- Spacer for centering -->
+</header>
+<!-- Main Content Canvas -->
+<main class="px-container-margin pt-4 flex flex-col gap-card-gap">
+<!-- Group Card: Flatmates -->
+<button class="w-full text-left rounded-card p-card-padding relative overflow-hidden tap-highlight-none transition-transform active:scale-95 bg-[#7B5CF5] min-h-[160px] flex flex-col justify-between">
+<div class="absolute inset-0 topo-pattern opacity-30 pointer-events-none"></div>
+<div class="relative z-10">
+<h2 class="font-hero-stat-mobile text-hero-stat-mobile text-white mb-6 tracking-tight">Flatmates</h2>
+</div>
+<div class="relative z-10 flex items-center justify-between mt-auto">
+<div class="flex -space-x-4">
+<img alt="Member 1" class="w-10 h-10 rounded-full border-2 border-[#7B5CF5] object-cover bg-surface-container" data-alt="A small circular profile photo of a young man with short brown hair, smiling warmly. The image is a close-up headshot with a slightly blurred background, fitting the energetic and modern UI style. High contrast lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCfDfA-io38SPKi20oMqN_ByORNcswa0tv0DY5gJdYgK0nqJYO1ATJmfNbOhu4U4_4uwpEf0ya7F9az5ah6RSC85ouN67o6OobSnbKPYVW90AH0kzhE5EfyyFvWPi2yyKvu5ksX404-tpr3VH6N1Pqr5z3gWpfYVMRyVo5efs-danAq6YJKEc2Wlu2SB10ZXC-tEzhS1sVijnxxuJgzMILFDiL9_HAM4E-oDt9MBTlURDP-SThQKR5inQJ8AOrrI52K6gUfnivOB7tc">
+<img alt="Member 2" class="w-10 h-10 rounded-full border-2 border-[#7B5CF5] object-cover bg-surface-container" data-alt="A small circular profile photo of a young woman with curly hair, looking directly at the camera. The portrait is vibrant and clear, set against a dark background to match the application's aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAsj8jCp1rhITUypGh5zNSqTGN69Ifbu_4EeD3j0oFzX6fzgMOaBBtNyeM-sOeqPfJB0HHKRe6M2OyT2ioWAwNkff7sxj4x_S4fKxyyrWqi5PI4dj0HIxQRjWAzTsQivPZLfXsoIru3auDuBwhIX2XjidgikxeBq3v8Ascr9_so51ZeIeuIVjjroCZQPjhL6RIEowxJAOqESpaqFjtXIZRCjtsSkx-32Mt4PboxxgOgI-1788-7NBk_0XyOkIs6FCXdX_4l5mSndVYw">
+<img alt="Member 3" class="w-10 h-10 rounded-full border-2 border-[#7B5CF5] object-cover bg-surface-container" data-alt="A small circular profile photo of a man with glasses and a beard. The lighting is dramatic and modern, emphasizing his features while maintaining a professional yet casual look for the group avatar list." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_JDdd5YDwgH3A-tJMuxwoziGH_UUtLFLdJJOiUvdCR3FF6Y8m3o5QxN6PgCZvd1FWXdieh5krCcJNCiJZdmfpBEp9HTIbkJp0FwhjA3SPXPQQCO-pEeMvchdaG437mdZi5tT93HlS82pd0E23Z71UDq5dfs0fRKWhdD5eLP1odo_Ug3501rC3FsxaoD4o4ZrEoVIvH081w5IDhVxIbuBp25QUSgQrpOvc8og6oAkl5QfLxSxQNfKP5bWcw2LLefxXfyTOgkz26jgo">
+<img alt="Member 4" class="w-10 h-10 rounded-full border-2 border-[#7B5CF5] object-cover bg-surface-container" data-alt="A small circular profile photo of a person wearing a bright yellow jacket. The image pops with vibrant color, aligning perfectly with the high-contrast, energetic visual tokens of the user interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCeu9C3MkfvEsb4R4fAYu4MUUKmkM4fEx1-bFTn7moONGv69Xn-99-wVin_RVXZjwMa79ADbiUYw-oHME3e0Jw2UBavxntn8K9dGdgvuewsHHVk6zSgBKPhQU-QX7A6KGHO2N9qNyzz22YfgsoUJWtI6UNIcWhKS7MFxXK_Xa3WG3tzTSK2pLkyOrWt7nXw9nYhPWSQZrfvr2uLoKRFGhRXevz9zbIAmyiMZ5EUGzSEpYih7O3GZVlFtFbet9ZlBzKSjZpUrMr7Bq19">
+</div>
+<span class="font-card-label text-card-label text-white/90 bg-white/20 px-3 py-1 rounded-full backdrop-blur-sm">+2 members</span>
+</div>
+</button>
+<!-- Group Card: Weekend Trip -->
+<button class="w-full text-left rounded-card p-card-padding relative overflow-hidden tap-highlight-none transition-transform active:scale-95 bg-[#2B9BE8] min-h-[160px] flex flex-col justify-between">
+<div class="absolute inset-0 topo-pattern opacity-30 pointer-events-none"></div>
+<div class="relative z-10">
+<h2 class="font-hero-stat-mobile text-hero-stat-mobile text-white mb-6 tracking-tight">Weekend Trip</h2>
+</div>
+<div class="relative z-10 flex items-center justify-between mt-auto">
+<div class="flex -space-x-4">
+<img alt="Member 1" class="w-10 h-10 rounded-full border-2 border-[#2B9BE8] object-cover bg-surface-container" data-alt="A small circular profile photo of a woman with long dark hair, outdoors with a sunny background. The vivid colors and sharp focus complement the app's bold and active design language." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCz1Ux2buDgAQNd-AtoV7b0xUSDKsuo78EArky7H-vbL7x838WjKT3Qp1sYFiML526PADONuO_9Y3pJqz9yNbz4CsxS38iCLcIFDf5JUrNQbUEnsirH21T05kHVLmMfBc23K-9_xlVWdhu76IzDHIb_PrBosuNaIhy6_GIMvLCWQ1mGQHhrniCuHwcWzvnGN9JOiV9lrmFkSOiYzRplMTzw28gGSr_bLUxJb5FFiQG3Gr3hP0NjeCTEc_BMGt_D6xl7NbM3tLj8SkNV">
+<img alt="Member 2" class="w-10 h-10 rounded-full border-2 border-[#2B9BE8] object-cover bg-surface-container" data-alt="A small circular profile photo of a man looking off-camera. The lighting is natural but crisp, creating a modern and engaging user avatar that fits the overall bento grid layout style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBZgj7uYrnLY3LGV72JK_qg8ZSzmhUK0Z7e2qEUl-Hvg6F1MCVezx2FNOFNSosOuuRTnYl1VRAMbseDE0Ulzgf-CoMZllEjGEOnOtV71pWke600D8aVZlndteUrQtQ-e5ZLJyyavvTcwrEqzbupcTVLAveJc-6RK72AkEXPaGuyxp_yBho7aAkVIUlEYux9lNjAAHrSLHkIKPs5E1wvqN1PvAeqbB_oslL04iGhgW4OBwEqL_Cz58uL-5DbfY45QI5SMJA-4qfdi-rP">
+<div class="w-10 h-10 rounded-full border-2 border-[#2B9BE8] bg-white/20 backdrop-blur-sm flex items-center justify-center text-white font-card-label">
+<span class="material-symbols-outlined" style="font-size: 18px;">add</span>
+</div>
+</div>
+<span class="font-card-label text-card-label text-white/90 bg-white/20 px-3 py-1 rounded-full backdrop-blur-sm">8 total</span>
+</div>
+</button>
+<!-- Group Card: Office Team -->
+<button class="w-full text-left rounded-card p-card-padding relative overflow-hidden tap-highlight-none transition-transform active:scale-95 bg-[#6DD400] min-h-[160px] flex flex-col justify-between">
+<div class="absolute inset-0 topo-pattern opacity-30 pointer-events-none"></div>
+<div class="relative z-10">
+<h2 class="font-hero-stat-mobile text-hero-stat-mobile text-[#0A0A0A] mb-6 tracking-tight">Office Team</h2>
+</div>
+<div class="relative z-10 flex items-center justify-between mt-auto">
+<div class="flex -space-x-4">
+<img alt="Member 1" class="w-10 h-10 rounded-full border-2 border-[#6DD400] object-cover bg-surface-container" data-alt="A small circular profile photo of a professionally dressed individual. The sharp, high-quality image provides a clean aesthetic that stands out nicely against the vibrant green bento card background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB7G6UGeL5cWoZJe6bY_UuCfDcDAvIM9SCH4SScdrO0PWj-g63JQpEOoLsfEwl_3pTQIXDJ2ApUD-_MGEfHv94rkWyN8AncGDo7tLj4l_6lVzc7IGPQ5bkuBp-ft1PmxCzi7zWsdZUzX634wTzKtSKjtw0r-LV5vBt_8R3ArFGFOGuGsGi-Jo-6tWRUSPXw95yLmgEuR_0xGaRmVW453M8Bik8i6qwHHUW6oTlrjtPio5WMfnBXpdshMqh9iMFhx_X_tF5vUpbncZ8t">
+<img alt="Member 2" class="w-10 h-10 rounded-full border-2 border-[#6DD400] object-cover bg-surface-container" data-alt="A small circular profile photo of a person with a bright smile. The photo is well-lit with high contrast, aligning with the bold, energetic financial tracking app interface and dark mode theme." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcOin1dubaqKGXLBcE1HVaB7FXnmEnBuhJjM0uJv6Kz0BMqWOgW3FWs9TWoPr4Mb5uDKVP2uQkhwLI_Y7gUBNLGrwc0QGNdmk5iOysQWaB91aH6C5mcoHPIpNDdj_Cll6pjUy4fiY058fav76l8sFnTyh1dkFmPEM6MZyMYJBTa160Bm6eFr7hfZGLhVKK51TWNQAqvmQftY5L6rYdjSz5Gp5kc1y89xF1smSkiQzeeqxrFCz_Pn-pr79gEHLJBt_BZ1qpE0M_b2QF">
+<img alt="Member 3" class="w-10 h-10 rounded-full border-2 border-[#6DD400] object-cover bg-surface-container" data-alt="A small circular profile photo of a man in a smart casual shirt. The clean lines and clear focus of the avatar integrate perfectly into the horizontal stack arrangement of the group members list." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAkewBN1mmgWmqocA_crA41PLts1KtjFmBnJzIWv7zJ0FMHez4toRNZQCjNuB9BKzRCf1hMWgTcNf4CgdUUKUPpSg5yLcUvtxUFchM6ECOsdo9w6-sNT81yVM52tGV7fCcTp_CxA7EdSwJ9mFp9wolYsNEqCN05OxCKLRJ0rMQ8lgkX7WhqraO08Z7mm24edVE4_3YOXWongW-p5SZaZoKuyMFqgXFlJO0mjab21bIsNyugsPNCCoo7J36Tg0aHmPuidxGuYADOOpvT">
+<img alt="Member 4" class="w-10 h-10 rounded-full border-2 border-[#6DD400] object-cover bg-surface-container" data-alt="A small circular profile photo of a woman looking confident. The high-resolution image offers a sleek and premium feel, consistent with the overarching high-end, utility-focused design aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC4__yKXr-Hqb5Chn7c0_xXnMjoRq8h-9JDhqLc9gtVXiAijNSSyJWXiL5XZT8ZjBy7BPZFyG0KKkJ3ZHhNnYWWaOwxmfbfTZC1cF_Iq5J7xPP-6tLOMzZ5K90ngUdGosLUOtksm-NmR-1CJ_G-gDWnBDUN3eHfBrIP6k7Gx31-xMCBUfPIv8g19c8f7NTp04d1UlRegeKCEWgcp8gNSiS3cfGULPfj5SpAo7x5yrbSO5_kXx_1vjNVpyYOkNvthLkZUZU-2TqnjY7z">
+</div>
+<span class="font-card-label text-card-label text-[#0A0A0A]/80 bg-black/10 px-3 py-1 rounded-full backdrop-blur-sm">+12 members</span>
+</div>
+</button>
+</main>
+<!-- BottomNavBar -->
+
+
+
+</body></html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Split Payment</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "error-container": "#93000a",
+                      "on-tertiary-fixed": "#2e1500",
+                      "on-primary": "#320099",
+                      "on-error": "#690005",
+                      "on-surface": "#e5e2e1",
+                      "tertiary-fixed": "#ffdcc2",
+                      "on-tertiary-container": "#432100",
+                      "inverse-primary": "#623fda",
+                      "on-error-container": "#ffdad6",
+                      "amber-owed": "#F5A623",
+                      "on-tertiary-fixed-variant": "#6d3a00",
+                      "on-primary-fixed": "#1d0061",
+                      "secondary-fixed": "#cee5ff",
+                      "secondary-fixed-dim": "#96ccff",
+                      "on-primary-fixed-variant": "#491ec2",
+                      "secondary": "#96ccff",
+                      "tertiary-container": "#d27c21",
+                      "surface-tint": "#cabeff",
+                      "inverse-on-surface": "#313030",
+                      "secondary-container": "#2497e4",
+                      "outline-variant": "#484555",
+                      "surface-variant": "#353534",
+                      "surface-container-low": "#1c1b1b",
+                      "surface-container-lowest": "#0e0e0e",
+                      "on-secondary": "#003353",
+                      "tertiary-fixed-dim": "#ffb77a",
+                      "surface": "#131313",
+                      "on-secondary-container": "#002c49",
+                      "on-secondary-fixed": "#001d33",
+                      "tertiary": "#ffb77a",
+                      "green-settled": "#6DD400",
+                      "background": "#131313",
+                      "surface-dim": "#131313",
+                      "surface-container": "#201f1f",
+                      "error": "#ffb4ab",
+                      "on-surface-variant": "#cac4d7",
+                      "primary-container": "#957cff",
+                      "surface-container-highest": "#353534",
+                      "on-tertiary": "#4c2700",
+                      "on-secondary-fixed-variant": "#004a76",
+                      "primary": "#cabeff",
+                      "on-primary-container": "#2b0087",
+                      "outline": "#938ea0",
+                      "surface-white": "#FFFFFF",
+                      "orange-payment": "#E8521A",
+                      "on-background": "#e5e2e1",
+                      "surface-bright": "#3a3939",
+                      "surface-container-high": "#2a2a2a",
+                      "primary-fixed-dim": "#cabeff",
+                      "primary-fixed": "#e6deff",
+                      "inverse-surface": "#e5e2e1"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "card-gap": "12px",
+                      "base-unit": "4px",
+                      "container-margin": "20px",
+                      "card-padding": "24px"
+              },
+              "fontFamily": {
+                      "app-title": [
+                              "Hanken Grotesk"
+                      ],
+                      "hero-stat": [
+                              "Hanken Grotesk"
+                      ],
+                      "hero-stat-mobile": [
+                              "Hanken Grotesk"
+                      ],
+                      "greeting": [
+                              "Hanken Grotesk"
+                      ],
+                      "card-label": [
+                              "Hanken Grotesk"
+                      ]
+              },
+              "fontSize": {
+                      "app-title": [
+                              "20px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "hero-stat": [
+                              "48px",
+                              {
+                                      "lineHeight": "1.1",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "900"
+                              }
+                      ],
+                      "hero-stat-mobile": [
+                              "32px",
+                              {
+                                      "lineHeight": "1.1",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "900"
+                              }
+                      ],
+                      "greeting": [
+                              "26px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "card-label": [
+                              "14px",
+                              {
+                                      "lineHeight": "1.4",
+                                      "letterSpacing": "0.01em",
+                                      "fontWeight": "500"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .topo-texture {
+            background-image: repeating-radial-gradient(
+                circle at 100% 0%,
+                transparent,
+                transparent 10px,
+                rgba(255, 255, 255, 0.08) 11px,
+                rgba(255, 255, 255, 0.08) 12px
+            );
+        }
+        /* Custom scrollbar for webkit */
+        ::-webkit-scrollbar {
+            width: 0px;
+            background: transparent;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-[#0A0A0A] text-on-surface flex flex-col h-screen w-full relative overflow-hidden font-sans">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center px-container-margin py-4 w-full bg-transparent">
+<button class="text-on-surface hover:opacity-80 transition-opacity scale-95 active:transition-transform p-2 -ml-2">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<h1 class="font-app-title text-app-title text-surface-white">&nbsp;Split Payment</h1>
+<button class="text-on-surface-variant hover:text-primary transition-colors p-2 -mr-2">
+<span class="material-symbols-outlined">restart_alt</span>
+</button>
+</header>
+<main class="flex-1 flex flex-col px-container-margin pb-8 pt-4 gap-6 overflow-y-auto">
+<!-- 3-Way Sliding Pill Toggle -->
+<div class="w-full bg-inverse-primary rounded-full p-1 flex relative topo-texture overflow-hidden shrink-0">
+<button class="flex-1 py-2.5 z-10 font-card-label text-card-label text-center rounded-full transition-colors relative text-surface-white">
+                    Equal
+                </button>
+<button class="flex-1 py-2.5 z-10 font-card-label text-card-label text-surface-container-lowest bg-surface-white text-center rounded-full transition-colors shadow-sm relative">
+                    Manual
+                </button>
+<button class="flex-1 py-2.5 z-10 font-card-label text-card-label text-center rounded-full transition-colors relative text-surface-white">
+                    %
+                </button>
+</div>
+<!-- People Rows -->
+<div class="flex flex-col gap-4">
+<!-- Row 1 -->
+<div class="flex items-center justify-between w-full">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="w-10 h-10 rounded-full object-cover bg-surface-variant" data-alt="A close up portrait of a young Asian man with short dark hair, wearing a casual grey crew neck t-shirt. The background is slightly blurred and features a vibrant, high-contrast urban night setting with subtle neon reflections, fitting perfectly within a bold, dark-mode financial app aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCKr8YboAs_OkAz7ttSxCfjsNssyu1214scTND_z5R5vAO6D7zOySoRHzzD4woWDad2D1DLMQDvydHYxAE6swxIKu-4kc8kpy04ry6QaoHxViGPtw2Av9ti4HheRQ7ZQ3wAsLjiHGCsY__0jkj8LBvoWSkfRL4uFIFVcQ7e5jc5w_l3dppBlkOvAJ6j5h9EoSn_8sOWpGew6OhNQBGsK6ZL1DZbmc3IXtv2yedX4zgPMtjTO1IRP2Tdnu0BvB1eV26q539kulUBhdmK">
+<span class="font-card-label text-card-label text-on-surface">Alex Chen</span>
+</div>
+<div class="flex items-center">
+<span class="font-app-title text-app-title text-on-surface">₹166.66</span>
+</div>
+</div>
+<!-- Row 2 -->
+<div class="flex items-center justify-between w-full">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="w-10 h-10 rounded-full object-cover bg-surface-variant" data-alt="A close up portrait of a young woman with long wavy brown hair, smiling gently. She is illuminated by dramatic, high-contrast studio lighting that creates deep shadows on one side of her face. The overall mood is confident and modern, aligning with a sleek, premium dark-mode interface design." src="https://lh3.googleusercontent.com/aida-public/AB6AXuChAXadRWhBWIkdBKnDeEJo-zF26qDs4nYCFAquGh8RgOl_kZo7xSh5DDvX-YqkujuNyYAs1QgIGq0rATElCm2L0BpHu42S5JNAwtBpaviBY4CxIBn7OzX8G3_yQUQ6e2aMY-JdicIxkKx0MKNwG8AZco8FfFhR37JVZDC6QKDt7nI7f6XrB2NkLnqAi9dFFTAfLQv6IpSQB2loRwsHEPtzsWsfskNT3qwaOmCp1kOOjXwEtsuFDDIiCAdQPjvIQUPopcTbuB9wfDgY">
+<span class="font-card-label text-card-label text-on-surface">Sarah Miller</span>
+</div>
+<div class="flex items-center bg-surface-variant px-3 py-1.5 rounded-lg border border-outline-variant focus-within:border-primary transition-colors">
+<span class="font-app-title text-app-title text-on-surface">₹</span>
+<input class="bg-transparent border-none focus:ring-0 text-right font-app-title text-app-title text-on-surface w-20 p-0 m-0" type="text" value="166.67">
+</div>
+</div>
+<!-- Row 3 (You) -->
+<div class="flex items-center justify-between w-full">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container font-app-title text-app-title">
+                            Y
+                        </div>
+<span class="font-card-label text-card-label text-on-surface">You</span>
+</div>
+<div class="flex items-center bg-surface-variant px-3 py-1.5 rounded-lg border border-outline-variant focus-within:border-primary transition-colors">
+<span class="font-app-title text-app-title text-on-surface">₹</span>
+<input class="bg-transparent border-none focus:ring-0 text-right font-app-title text-app-title text-on-surface w-20 p-0 m-0" type="text" value="166.67">
+</div>
+</div>
+</div>
+<div class="flex-1"></div>
+<div class="flex flex-col gap-4 mt-auto">
+<!-- Manual Mode State: Progress Bar & Status -->
+<div class="flex flex-col gap-2">
+<div class="flex justify-end">
+<span class="font-card-label text-card-label text-green-settled">₹320 of ₹500 assigned</span>
+</div>
+<div class="w-full h-1 bg-surface-variant rounded-full overflow-hidden">
+<div class="h-full bg-inverse-primary rounded-full transition-all duration-300 w-[64%]"></div>
+</div>
+</div>
+<!-- Confirm Button -->
+<button class="w-full bg-inverse-primary topo-texture py-4 rounded-full flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-all">
+<span class="font-app-title text-app-title text-surface-white">Confirm</span>
+</button>
+</div>
+</main>
+
+
+
+
+</body></html>

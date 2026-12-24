@@ -1,0 +1,298 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>UPI Tracker - Payment Entry</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "primary-fixed-dim": "#cabeff",
+                    "orange-payment": "#E8521A",
+                    "tertiary": "#ffb77a",
+                    "primary": "#cabeff",
+                    "inverse-primary": "#623fda",
+                    "surface-container-highest": "#353534",
+                    "surface-bright": "#3a3939",
+                    "green-settled": "#6DD400",
+                    "inverse-on-surface": "#313030",
+                    "secondary-fixed-dim": "#96ccff",
+                    "on-secondary-fixed-variant": "#004a76",
+                    "error": "#ffb4ab",
+                    "outline": "#938ea0",
+                    "error-container": "#93000a",
+                    "surface": "#131313",
+                    "tertiary-fixed": "#ffdcc2",
+                    "on-secondary-fixed": "#001d33",
+                    "surface-dim": "#131313",
+                    "surface-container-low": "#1c1b1b",
+                    "on-tertiary-container": "#432100",
+                    "on-tertiary-fixed": "#2e1500",
+                    "amber-owed": "#F5A623",
+                    "surface-tint": "#cabeff",
+                    "tertiary-container": "#d27c21",
+                    "on-error": "#690005",
+                    "on-secondary-container": "#002c49",
+                    "on-primary": "#320099",
+                    "surface-variant": "#353534",
+                    "on-surface": "#e5e2e1",
+                    "on-primary-container": "#2b0087",
+                    "on-primary-fixed": "#1d0061",
+                    "surface-container": "#201f1f",
+                    "surface-container-high": "#2a2a2a",
+                    "outline-variant": "#484555",
+                    "on-background": "#e5e2e1",
+                    "primary-fixed": "#e6deff",
+                    "secondary-container": "#2497e4",
+                    "tertiary-fixed-dim": "#ffb77a",
+                    "on-error-container": "#ffdad6",
+                    "surface-container-lowest": "#0e0e0e",
+                    "background": "#131313",
+                    "on-tertiary": "#4c2700",
+                    "secondary": "#96ccff",
+                    "inverse-surface": "#e5e2e1",
+                    "on-secondary": "#003353",
+                    "on-surface-variant": "#cac4d7",
+                    "on-tertiary-fixed-variant": "#6d3a00",
+                    "on-primary-fixed-variant": "#491ec2",
+                    "secondary-fixed": "#cee5ff",
+                    "primary-container": "#957cff",
+                    "surface-white": "#FFFFFF"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "card-gap": "12px",
+                    "base-unit": "4px",
+                    "container-margin": "20px",
+                    "card-padding": "24px"
+            },
+            "fontFamily": {
+                    "greeting": [
+                            "Hanken Grotesk"
+                    ],
+                    "hero-stat": [
+                            "Hanken Grotesk"
+                    ],
+                    "app-title": [
+                            "Hanken Grotesk"
+                    ],
+                    "card-label": [
+                            "Hanken Grotesk"
+                    ],
+                    "hero-stat-mobile": [
+                            "Hanken Grotesk"
+                    ]
+            },
+            "fontSize": {
+                    "greeting": [
+                            "26px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "hero-stat": [
+                            "48px",
+                            {
+                                    "lineHeight": "1.1",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "900"
+                            }
+                    ],
+                    "app-title": [
+                            "20px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "card-label": [
+                            "14px",
+                            {
+                                    "lineHeight": "1.4",
+                                    "letterSpacing": "0.01em",
+                                    "fontWeight": "500"
+                            }
+                    ],
+                    "hero-stat-mobile": [
+                            "32px",
+                            {
+                                    "lineHeight": "1.1",
+                                    "letterSpacing": "-0.01em",
+                                    "fontWeight": "900"
+                            }
+                    ]
+            }
+    },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #0A0A0A; /* Overriding default background for pure black per requirements */
+            color: theme('colors.on-surface');
+        }
+        
+        /* Subtle topographic pattern for the continue button */
+        .bg-topo-pattern {
+            background-image: radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.1) 0%, transparent 40%),
+                              radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.05) 0%, transparent 20%);
+        }
+
+        /* Number input styling */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-greeting antialiased selection:bg-primary-container selection:text-on-primary-container">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center px-container-margin py-4 w-full z-50 sticky top-0 bg-transparent no-border flat no shadows">
+<button class="text-on-surface hover:opacity-80 transition-opacity scale-95 active:transition-transform p-2 -ml-2 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 1;">arrow_back</span>
+</button>
+<h1 class="font-app-title text-app-title text-on-surface">Pay</h1>
+<div class="w-10"></div> <!-- Spacer for centering -->
+</header>
+<!-- Main Content Area -->
+<main class="flex-1 flex flex-col px-container-margin pb-container-margin pt-6"><div class="flex flex-col gap-6">
+<!-- Receiver Details Card -->
+<div class="bg-surface-container-low rounded-[24px] p-card-padding flex flex-col items-center justify-center gap-4">
+<div class="w-16 h-16 rounded-full bg-surface-variant overflow-hidden border-2 border-primary/20 flex items-center justify-center relative">
+</div>
+<div class="text-center">
+<h2 class="font-app-title text-app-title text-on-surface mb-1">Amit Kumar</h2>
+<p class="font-card-label text-card-label text-on-surface-variant">amit@upi</p>
+</div>
+</div>
+<!-- Amount Input -->
+<div class="flex flex-col items-center gap-4">
+<div class="flex items-center justify-center w-full gap-2">
+<span class="font-hero-stat-mobile md:font-hero-stat text-hero-stat-mobile md:text-hero-stat text-on-surface opacity-50">₹</span>
+<input autofocus="" class="bg-transparent border-none outline-none font-hero-stat-mobile md:font-hero-stat text-hero-stat-mobile md:text-hero-stat text-center text-on-surface placeholder:text-on-surface/20 focus:ring-0 p-0 font-black w-[120px]" id="amountInput" placeholder="0" type="number">
+</div>
+<button class="bg-surface-container-high hover:bg-surface-bright transition-colors rounded-full px-6 py-2 flex items-center gap-2 border-none">
+<span class="material-symbols-outlined text-sm text-primary" style="font-variation-settings: &quot;FILL&quot; 1;">call_split</span>
+<span class="font-card-label text-card-label text-on-surface">Split</span>
+</button>
+</div>
+<!-- Notes Section Bento Card -->
+<div class="bg-surface-container-low rounded-[24px] p-card-padding flex items-center gap-3">
+<input class="bg-transparent border-none focus:ring-0 text-on-surface w-full p-0 font-card-label" placeholder="Add a note" type="text">
+<span class="material-symbols-outlined text-on-surface-variant">mic</span>
+</div>
+<!-- Voice Note Button -->
+<button class="w-full bg-[#7B5CF5] text-white rounded-[24px] py-4 px-6 flex items-center justify-center gap-3 relative overflow-hidden bg-topo-pattern hover:opacity-90 active:scale-[0.98] transition-all">
+<img alt="Voice Waveform" class="object-contain brightness-0 invert w-10 h-10" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDqi_X4zUZckZSSIQJCOTzDXD9uFklUls9eJhwOEFFbXjSqy8X3Gx8HCNDl1kg0kCxND1BhbdDRiRomJaXyvE7ZKecyZ6qgVstd1mUdxaC2gvoxT94U8crp82WHAlwlTMJS7SiQz3bsvtsG83hiSoicbuMF2d1jGyEFqCWkc8iNZt9wpphA9tCEXiK5B67vd3T8ekdfEtm8ofHljdtTzWNwNd_cNAlZIfEf2hAk3BGBdcL26G4sLfwfUHFGdqMNk4BFXfIbllx15-TDicU">
+<span class="font-app-title text-app-title">Add Voice Note</span>
+</button>
+<!-- Continue Button -->
+</div></main><div class="px-container-margin mb-8">
+<h3 class="font-card-label text-card-label text-on-surface-variant mb-3 uppercase tracking-wider">Select Payment App</h3>
+<div class="flex gap-3 items-center">
+<!-- Fixed First App -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-primary-container/20 border-2 border-primary rounded-2xl flex items-center justify-center relative">
+<span class="material-symbols-outlined text-primary text-2xl">account_balance_wallet</span>
+<span class="material-symbols-outlined text-primary text-[10px] absolute -top-1 -right-1 bg-surface rounded-full">check_circle</span>
+</div>
+</div>
+<!-- Scrollable Other Apps -->
+<div class="flex gap-3 overflow-x-auto py-2 scrollbar-thin scrollbar-thumb-primary/20 scrollbar-track-transparent"><!-- App 2 -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-2xl">payments</span>
+</div>
+</div>
+<!-- App 3 -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-2xl">contactless</span>
+</div>
+</div>
+<!-- App 4 -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-2xl">credit_card</span>
+</div>
+</div>
+<!-- App 5 -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-2xl">account_balance</span>
+</div>
+</div>
+<!-- App 6 -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-2xl">savings</span>
+</div>
+</div>
+<!-- App 7 -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-2xl">account_balance_wallet</span>
+</div>
+</div>
+<!-- Add Button -->
+<div class="flex-none">
+<div class="w-14 h-14 bg-surface-container-low rounded-2xl flex items-center justify-center border-2 border-dashed border-outline-variant hover:border-primary transition-all cursor-pointer">
+<span class="material-symbols-outlined text-on-surface-variant">add</span>
+</div>
+</div></div>
+</div>
+</div><div class="fixed bottom-0 left-0 right-0 p-container-margin bg-gradient-to-t from-surface to-transparent pt-10 z-50">
+<button class="w-full bg-[#7B5CF5] text-white rounded-[24px] py-4 px-6 flex items-center justify-center gap-3 relative overflow-hidden bg-topo-pattern hover:opacity-90 active:scale-[0.98] transition-all group font-black">
+<span class="font-app-title text-app-title relative z-10">Pay</span>
+<span class="material-symbols-outlined relative z-10 group-hover:translate-x-1 transition-transform" style="font-variation-settings: &quot;FILL&quot; 1;">arrow_forward</span>
+</button>
+</div>
+<script>
+        // Lightweight interaction for the input field to auto-resize or add subtle animations
+        const amountInput = document.getElementById('amountInput');
+        
+        amountInput.addEventListener('input', function(e) {
+            // Ensure only numbers are entered, though type="number" handles most of it
+            if(this.value.length > 8) {
+                this.value = this.value.slice(0, 8);
+            }
+        });
+    </script>
+<div class="fixed inset-0 z-[100] flex items-end justify-center" id="split-modal">
+<div class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+<div class="relative w-full bg-[#131313] rounded-t-[24px] p-6 pb-12 flex flex-col gap-6 animate-in slide-in-from-bottom duration-300 shadow-2xl max-w-lg mx-auto">
+<div class="flex justify-center w-full relative h-1 mb-2">
+<div class="w-10 h-1.5 bg-outline-variant rounded-full"></div>
+<button class="absolute -top-2 right-0 p-1 text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="grid grid-cols-2 gap-card-gap h-[180px]">
+<div class="bg-[#7B5CF5] rounded-[24px] p-6 relative overflow-hidden flex flex-col justify-between group cursor-pointer hover:opacity-95 transition-all">
+<div class="absolute top-0 right-0 w-full h-full opacity-20 pointer-events-none bg-topo-pattern"></div>
+<span class="material-symbols-outlined text-white text-3xl">groups</span>
+<h4 class="font-hero-stat-mobile text-white">Groups</h4>
+</div>
+<div class="bg-[#2B9BE8] rounded-[24px] p-6 relative overflow-hidden flex flex-col justify-between group cursor-pointer hover:opacity-95 transition-all">
+<div class="absolute top-0 right-0 w-full h-full opacity-20 pointer-events-none" style="background-image: radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.2) 0%, transparent 50%)"></div>
+<span class="material-symbols-outlined text-white text-3xl">person</span>
+<h4 class="font-hero-stat-mobile text-white">Individuals</h4>
+</div>
+</div>
+</div>
+</div></body></html>

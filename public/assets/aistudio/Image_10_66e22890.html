@@ -1,0 +1,235 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Select Individuals</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        
+        /* Subtle topographic/noise texture overlay */
+        .texture-overlay::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 10px);
+            border-radius: inherit;
+            pointer-events: none;
+            mix-blend-mode: overlay;
+        }
+
+        /* Hide scrollbar for list */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-secondary-fixed-variant": "#004a76",
+                        "on-primary": "#320099",
+                        "background": "#131313",
+                        "on-tertiary-fixed-variant": "#6d3a00",
+                        "tertiary-fixed": "#ffdcc2",
+                        "surface-white": "#FFFFFF",
+                        "error": "#ffb4ab",
+                        "outline": "#938ea0",
+                        "surface-container-low": "#1c1b1b",
+                        "tertiary": "#ffb77a",
+                        "on-error": "#690005",
+                        "on-tertiary": "#4c2700",
+                        "surface-container-highest": "#353534",
+                        "on-secondary": "#003353",
+                        "outline-variant": "#484555",
+                        "on-primary-fixed-variant": "#491ec2",
+                        "error-container": "#93000a",
+                        "secondary-container": "#2497e4",
+                        "surface": "#131313",
+                        "primary": "#cabeff",
+                        "primary-fixed-dim": "#cabeff",
+                        "on-secondary-fixed": "#001d33",
+                        "surface-tint": "#cabeff",
+                        "inverse-primary": "#623fda",
+                        "surface-container-high": "#2a2a2a",
+                        "on-primary-fixed": "#1d0061",
+                        "surface-container-lowest": "#0e0e0e",
+                        "surface-bright": "#3a3939",
+                        "green-settled": "#6DD400",
+                        "inverse-surface": "#e5e2e1",
+                        "on-surface-variant": "#cac4d7",
+                        "surface-container": "#201f1f",
+                        "amber-owed": "#F5A623",
+                        "primary-fixed": "#e6deff",
+                        "on-error-container": "#ffdad6",
+                        "on-surface": "#e5e2e1",
+                        "on-background": "#e5e2e1",
+                        "on-tertiary-container": "#432100",
+                        "inverse-on-surface": "#313030",
+                        "secondary": "#96ccff",
+                        "tertiary-container": "#d27c21",
+                        "secondary-fixed": "#cee5ff",
+                        "on-secondary-container": "#002c49",
+                        "on-tertiary-fixed": "#2e1500",
+                        "orange-payment": "#E8521A",
+                        "on-primary-container": "#2b0087",
+                        "primary-container": "#957cff",
+                        "tertiary-fixed-dim": "#ffb77a",
+                        "secondary-fixed-dim": "#96ccff",
+                        "surface-variant": "#353534",
+                        "surface-dim": "#131313"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "container-margin": "20px",
+                        "card-gap": "12px",
+                        "card-padding": "24px",
+                        "base-unit": "4px"
+                    },
+                    "fontFamily": {
+                        "greeting": ["Hanken Grotesk"],
+                        "app-title": ["Hanken Grotesk"],
+                        "hero-stat-mobile": ["Hanken Grotesk"],
+                        "card-label": ["Hanken Grotesk"],
+                        "hero-stat": ["Hanken Grotesk"]
+                    },
+                    "fontSize": {
+                        "greeting": ["26px", { "lineHeight": "1.2", "fontWeight": "700" }],
+                        "app-title": ["20px", { "lineHeight": "1.2", "fontWeight": "700" }],
+                        "hero-stat-mobile": ["32px", { "lineHeight": "1.1", "letterSpacing": "-0.01em", "fontWeight": "900" }],
+                        "card-label": ["14px", { "lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "500" }],
+                        "hero-stat": ["48px", { "lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "900" }]
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col font-greeting antialiased selection:bg-primary-container selection:text-on-primary-container">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center px-container-margin py-4 w-full z-50 bg-transparent sticky top-0 transition-transform scale-95 active:transition-transform">
+<button class="text-primary hover:opacity-80 transition-opacity p-2 -ml-2 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+<h1 class="font-app-title text-app-title text-on-surface">Select Individuals</h1>
+<button class="text-primary hover:opacity-80 transition-opacity p-2 -mr-2 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="check">check</span>
+</button>
+</header>
+<!-- Search Bar -->
+<div class="px-container-margin mb-6 sticky top-[68px] z-40 bg-background/80 backdrop-blur-md pt-2 pb-4">
+<div class="relative flex items-center w-full h-14 rounded-full bg-surface-container-high border-2 border-transparent focus-within:border-primary-container transition-colors shadow-inner">
+<span class="material-symbols-outlined text-outline absolute left-5">search</span>
+<input class="w-full h-full bg-transparent border-none focus:ring-0 pl-14 pr-5 font-card-label text-card-label text-on-surface placeholder:text-outline rounded-full" placeholder="Search friends..." type="text">
+</div>
+</div>
+<!-- Main Content: Pill List -->
+<main class="flex-1 px-container-margin pb-32 overflow-y-auto no-scrollbar flex flex-col gap-card-gap">
+<!-- Individual Pill 1 -->
+<label class="texture-overlay relative flex items-center w-full h-20 rounded-full bg-primary-container cursor-pointer transform transition-transform active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.4)] overflow-hidden">
+<div class="flex items-center gap-4 px-3 w-full relative z-10">
+<img alt="Avatar" class="w-14 h-14 rounded-full object-cover border-2 border-background/20" data-alt="A close-up portrait of a young woman with a warm smile, set against a dark, moody background. The lighting highlights her features softly, matching a high-contrast modern UI aesthetic with deep shadows and subtle highlights." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAVxgdiroxPpuEsu7vF-onWURo6_tqUuCg9uptid6_UeJ6SPDE_PSNDOd2V4ZDqdoCi2VDZosHFkuVZMfprlkj52Rlacn8LPAIkW5o4dn6byY5wHqT920pRluP5_XHwCwnoXDmrNCay0kx_HpMb81ospUuum-J8hIrKROdQvWT_GCcOmitESU0y7b6QOamfdfxhl-LBs3Qj9pygrrX8eXwJrNpvEUN0hb54bnnNmGHrkS15Vdk65E3829SnnMtrIp75BuOffcMhIvmv">
+<span class="font-card-label text-card-label font-bold text-surface-white flex-1 truncate text-lg">Alex Morgan</span>
+<div class="w-8 h-8 rounded-full border-2 border-surface-white/50 flex items-center justify-center mr-3 peer-checked:bg-surface-white peer-checked:border-surface-white transition-colors">
+<input class="hidden peer checkbox-input" type="checkbox">
+<span class="material-symbols-outlined text-primary-container opacity-0 transition-opacity check-icon text-[20px] font-bold">check</span>
+</div>
+</div>
+</label>
+<!-- Individual Pill 2 -->
+<label class="texture-overlay relative flex items-center w-full h-20 rounded-full bg-secondary-container cursor-pointer transform transition-transform active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.4)] overflow-hidden">
+<div class="flex items-center gap-4 px-3 w-full relative z-10">
+<img alt="Avatar" class="w-14 h-14 rounded-full object-cover border-2 border-background/20 bg-surface-white border-surface-white" data-alt="A stylized portrait of a man looking off-camera, illuminated by cool, artificial light. The image features deep blacks and striking contrast, fitting perfectly within a sleek, modern dark mode interface design." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnh1-DusS6zs2OgAxDkvsrdn5-VpL8baoVUjdp4Pv72ItnZuXpdD296oWS_8C9VrQuxG1nhOoWtxvHpTF1MJI34TgNYcOmVmhtq1mbjYETaPRyD5EzXggHI7p3A0nUDSTTKXi7KEsE6MlWmbpgup5VTXzPPEpXgixJM3QvhBquKjUU7oXKU2niYztuTDnpJdolWp0F4r3mI1yAUnc6hMDONKy8WGcwOR8UxDmpZPu-x4pMi1XmKsMfbIDQNPlP8bUXRzyXzCnv0Vn1">
+<span class="font-card-label text-card-label font-bold text-surface-white flex-1 truncate text-lg">Jordan Lee</span>
+<div class="w-8 h-8 rounded-full border-2 border-surface-white/50 flex items-center justify-center mr-3 transition-colors">
+<input checked="" class="hidden peer checkbox-input" type="checkbox">
+<span class="material-symbols-outlined text-secondary-container transition-opacity check-icon text-[20px] font-bold opacity-100">check</span>
+</div>
+</div>
+</label>
+<!-- Individual Pill 3 -->
+<label class="texture-overlay relative flex items-center w-full h-20 rounded-full bg-tertiary-container cursor-pointer transform transition-transform active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.4)] overflow-hidden">
+<div class="flex items-center gap-4 px-3 w-full relative z-10">
+<div class="w-14 h-14 rounded-full bg-surface-white/20 flex items-center justify-center border-2 border-background/20">
+<span class="font-app-title text-app-title text-surface-white font-bold">SM</span>
+</div>
+<span class="font-card-label text-card-label font-bold text-surface-white flex-1 truncate text-lg">Sam Martinez</span>
+<div class="w-8 h-8 rounded-full border-2 border-surface-white/50 flex items-center justify-center mr-3 transition-colors">
+<input class="hidden peer checkbox-input" type="checkbox">
+<span class="material-symbols-outlined text-tertiary-container opacity-0 transition-opacity check-icon text-[20px] font-bold">check</span>
+</div>
+</div>
+</label>
+<!-- Individual Pill 4 -->
+<label class="texture-overlay relative flex items-center w-full h-20 rounded-full bg-orange-payment cursor-pointer transform transition-transform active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.4)] overflow-hidden">
+<div class="flex items-center gap-4 px-3 w-full relative z-10">
+<img alt="Avatar" class="w-14 h-14 rounded-full object-cover border-2 border-background/20" data-alt="A clean, high-contrast headshot of a confident individual, set against a stark, pure black background. The sharp lighting emphasizes bold geometric shapes and intense color accents characteristic of a premium financial app." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcUOC-i70SvG0wqdEB9FSjqdhoo84w5vgHFRUSEXLYnsdJlwntQepkphMmHlmQAbkJhBm6zI7CEHZrSK3RSlrktlZGWG26B-qNuivAxLyq_Iw6OWqyk08NR6Hlz-G3UDVG3eQMLQJHIoLPuLa2C6KgGYmqg25bxukChN3ZTVIwvT0rlONkTNYZqocUFWo8WbuDSn-9hTpH4lNn1l4JeJ57k8bEwi9uyLnQvpA_nV2OEn3hJn7-Y6j0ClO2o2q98OSYE54ad_wuZ7vm">
+<span class="font-card-label text-card-label font-bold text-surface-white flex-1 truncate text-lg">Casey Smith</span>
+<div class="w-8 h-8 rounded-full border-2 border-surface-white/50 flex items-center justify-center mr-3 transition-colors">
+<input class="hidden peer checkbox-input" type="checkbox">
+<span class="material-symbols-outlined text-orange-payment opacity-0 transition-opacity check-icon text-[20px] font-bold">check</span>
+</div>
+</div>
+</label>
+<!-- Individual Pill 5 -->
+<label class="texture-overlay relative flex items-center w-full h-20 rounded-full bg-error cursor-pointer transform transition-transform active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.4)] overflow-hidden">
+<div class="flex items-center gap-4 px-3 w-full relative z-10">
+<img alt="Avatar" class="w-14 h-14 rounded-full object-cover border-2 border-background/20" data-alt="A portrait of a person with expressive features, shot with dramatic, low-key lighting. The overall mood is intense and focused, utilizing deep blacks and vibrant saturated color tones to create depth without traditional shadows." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuaG6-oe60sbUCHBxoCbfwZ9-NYkdLaD-CQF880IpZ3HYxtCSumbi2FT4p1FojK1yhU7ofdPaYs8nNEdagDWStu4eJtiMtkglB9VtRnMXv8AZZLPBd7hv2zTcmC9D0fJcL7t5-R11yKvbZV16JFuc01__gzKDm-Kjy5652ENDuaqiiANMJIO21cGXzG7__SZTxPSYag2MOwp6G-43TwGhuKcyymQp_E33Y99eeZgZdIusHLKEeijBXF10S5fBJfhbPoRTO8rvyGJAX">
+<span class="font-card-label text-card-label font-bold text-on-error flex-1 truncate text-lg">Jamie Rivera</span>
+<div class="w-8 h-8 rounded-full border-2 border-on-error/50 flex items-center justify-center mr-3 transition-colors">
+<input class="hidden peer checkbox-input" type="checkbox">
+<span class="material-symbols-outlined text-error opacity-0 transition-opacity check-icon text-[20px] font-bold">check</span>
+</div>
+</div>
+</label>
+</main>
+<!-- BottomNavBar -->
+
+<script>
+        // Simple vanilla JS to handle visual checkbox state mapping
+        document.querySelectorAll('label').forEach(label => {
+            const input = label.querySelector('.checkbox-input');
+            const icon = label.querySelector('.check-icon');
+            const wrapper = label.querySelector('.border-2');
+
+            // Initialize state
+            if(input.checked) {
+                icon.classList.remove('opacity-0');
+                icon.classList.add('opacity-100');
+                wrapper.classList.add('bg-surface-white');
+                wrapper.classList.add('border-surface-white');
+            }
+
+            input.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    icon.classList.remove('opacity-0');
+                    icon.classList.add('opacity-100');
+                    wrapper.classList.add('bg-surface-white');
+                    wrapper.classList.add('border-surface-white');
+                } else {
+                    icon.classList.add('opacity-0');
+                    icon.classList.remove('opacity-100');
+                    wrapper.classList.remove('bg-surface-white');
+                    wrapper.classList.remove('border-surface-white');
+                }
+            });
+        });
+    </script>
+
+
+</body></html>

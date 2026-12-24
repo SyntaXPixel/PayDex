@@ -1,0 +1,241 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>UPI Tracker - Enter Amount</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "surface-dim": "#131313",
+                        "on-secondary": "#003353",
+                        "on-surface": "#e5e2e1",
+                        "tertiary-container": "#d27c21",
+                        "on-secondary-fixed-variant": "#004a76",
+                        "on-primary-fixed": "#1d0061",
+                        "primary-container": "#957cff",
+                        "on-error-container": "#ffdad6",
+                        "surface-container-high": "#2a2a2a",
+                        "primary-fixed-dim": "#cabeff",
+                        "surface-variant": "#353534",
+                        "primary-fixed": "#e6deff",
+                        "green-settled": "#6DD400",
+                        "tertiary": "#ffb77a",
+                        "on-primary-container": "#2b0087",
+                        "error-container": "#93000a",
+                        "outline-variant": "#484555",
+                        "inverse-surface": "#e5e2e1",
+                        "secondary-container": "#2497e4",
+                        "secondary": "#96ccff",
+                        "surface-tint": "#cabeff",
+                        "surface-container-low": "#1c1b1b",
+                        "error": "#ffb4ab",
+                        "on-primary-fixed-variant": "#491ec2",
+                        "surface": "#131313",
+                        "on-background": "#e5e2e1",
+                        "orange-payment": "#E8521A",
+                        "tertiary-fixed-dim": "#ffb77a",
+                        "primary": "#cabeff",
+                        "outline": "#938ea0",
+                        "on-tertiary-container": "#432100",
+                        "surface-container-highest": "#353534",
+                        "on-secondary-fixed": "#001d33",
+                        "on-error": "#690005",
+                        "on-primary": "#320099",
+                        "on-tertiary-fixed": "#2e1500",
+                        "surface-bright": "#3a3939",
+                        "on-tertiary": "#4c2700",
+                        "inverse-primary": "#623fda",
+                        "surface-container": "#201f1f",
+                        "surface-container-lowest": "#0e0e0e",
+                        "secondary-fixed-dim": "#96ccff",
+                        "on-surface-variant": "#cac4d7",
+                        "amber-owed": "#F5A623",
+                        "background": "#131313",
+                        "on-secondary-container": "#002c49",
+                        "tertiary-fixed": "#ffdcc2",
+                        "inverse-on-surface": "#313030",
+                        "secondary-fixed": "#cee5ff",
+                        "surface-white": "#FFFFFF",
+                        "on-tertiary-fixed-variant": "#6d3a00",
+                        "accent-purple": "#7B5CF5",
+                        "accent-blue": "#2B9BE8"
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "2xl": "1.5rem",
+                        "full": "9999px"
+                    },
+                    spacing: {
+                        "container-margin": "20px",
+                        "card-padding": "24px",
+                        "card-gap": "12px",
+                        "base-unit": "4px"
+                    },
+                    fontFamily: {
+                        "hero-stat": ["Hanken Grotesk"],
+                        "greeting": ["Hanken Grotesk"],
+                        "card-label": ["Hanken Grotesk"],
+                        "hero-stat-mobile": ["Hanken Grotesk"],
+                        "app-title": ["Hanken Grotesk"]
+                    },
+                    fontSize: {
+                        "hero-stat": ["48px", { lineHeight: "1.1", letterSpacing: "-0.02em", fontWeight: "900" }],
+                        "greeting": ["26px", { lineHeight: "1.2", fontWeight: "700" }],
+                        "card-label": ["14px", { lineHeight: "1.4", letterSpacing: "0.01em", fontWeight: "500" }],
+                        "hero-stat-mobile": ["32px", { lineHeight: "1.1", letterSpacing: "-0.01em", fontWeight: "900" }],
+                        "app-title": ["20px", { lineHeight: "1.2", fontWeight: "700" }]
+                    },
+                    backgroundImage: {
+                        'topo-pattern': "url('data:image/svg+xml,%3Csvg width=\"100\" height=\"100\" viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"%3E%3Cpath d=\"M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z\" fill=\"rgba(255,255,255,0.1)\" fill-rule=\"evenodd\"/%3E%3C/svg%3E')"
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: #131313;
+            color: #e5e2e1;
+            font-family: 'Hanken Grotesk', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .bento-card {
+            position: relative;
+            overflow: hidden;
+            border-radius: 24px;
+        }
+        .bento-card::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: url('data:image/svg+xml,%3Csvg width=\"100\" height=\"100\" viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"%3E%3Cpath d=\"M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z\" fill=\"rgba(255,255,255,0.05)\" fill-rule=\"evenodd\"/%3E%3C/svg%3E');
+            pointer-events: none;
+            mix-blend-mode: overlay;
+        }
+        
+        /* Hide scrollbar for horizontal scrolling */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col pb-6 px-container-margin relative mx-auto pt-6" style="width: 390px; height: 893px; overflow: hidden; display: flex; flex-direction: column; background-color: rgb(19, 19, 19); color: rgb(229, 226, 225); font-family: &quot;Hanken Grotesk&quot;, sans-serif; -webkit-font-smoothing: antialiased; padding-bottom: 120px;">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center w-full max-w-md mx-auto mb-6 bg-surface z-10 sticky top-0 py-2">
+<button aria-label="Go back" class="w-10 h-10 flex items-center justify-center rounded-full bg-surface-container-high hover:bg-surface-variant transition-colors">
+<span class="material-symbols-outlined text-on-surface">arrow_back</span>
+</button>
+<h1 class="font-app-title text-app-title text-on-surface">Pay</h1>
+<div class="w-10 h-10"></div> <!-- Placeholder for balance -->
+</header>
+<!-- Header Card (Receiver Info) -->
+<div class="bento-card p-card-padding flex items-center space-x-4 mb-8 mx-auto w-full max-w-sm" style="background-color: rgb(245, 166, 35);">
+
+<div class="flex-1">
+<h2 class="font-greeting text-greeting" style="color: rgb(0, 0, 0);">Amit Kumar</h2>
+<p class="font-card-label text-card-label" style="color: rgb(0, 0, 0);">amit@upi</p>
+</div>
+</div>
+<!-- Amount Section -->
+<div class="flex flex-col items-center justify-center flex-1 mb-8">
+<div class="flex items-center justify-center space-x-2">
+<span class="text-hero-stat-mobile font-hero-stat text-on-surface opacity-80">₹</span>
+<input autofocus="" class="bg-transparent text-hero-stat-mobile font-hero-stat text-center text-on-surface border-none focus:ring-0 w-32 outline-none p-0" type="text" value="0">
+</div>
+<button class="mt-6 flex items-center justify-center bg-surface-container-high hover:bg-surface-variant text-on-surface font-card-label text-card-label py-2 px-4 rounded-full transition-colors border border-outline-variant">
+<span class="material-symbols-outlined text-[18px] mr-2">call_split</span>
+            Split
+        </button>
+</div>
+<!-- Interaction Area -->
+<div class="w-full max-w-sm mx-auto flex flex-col space-y-card-gap mb-8">
+<!-- Add a note input -->
+<div class="relative w-full">
+<input class="w-full bg-surface-container-high border-none rounded-full py-4 pl-6 pr-12 text-on-surface font-card-label text-card-label focus:ring-2 focus:ring-primary-container outline-none placeholder:text-on-surface-variant" placeholder="Add a note" type="text">
+<button class="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary-container transition-colors">
+<span class="material-symbols-outlined">mic</span>
+</button>
+</div>
+<!-- Bento Action Cards -->
+<div class="grid grid-cols-2 gap-card-gap h-28">
+<!-- Voice Note Card -->
+<button class="bento-card bg-accent-purple flex items-center space-x-3 p-4 hover:opacity-90 transition-opacity text-left h-24" style="color: rgb(0, 0, 0);">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: &quot;FILL&quot; 1;">graphic_eq</span>
+<span class="font-card-label text-card-label font-bold tracking-wide">Voice Note</span>
+</button>
+<!-- Add Pic Card -->
+<button class="bento-card bg-accent-blue flex items-center space-x-3 p-4 hover:opacity-90 transition-opacity text-left h-24" style="color: rgb(0, 0, 0);">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: &quot;FILL&quot; 1;">photo_camera</span>
+<span class="font-card-label text-card-label font-bold tracking-wide">Add Pic</span>
+</button>
+</div>
+</div>
+<!-- Bottom Area: Payment App Selection & Pay Button -->
+<div class="w-full max-w-sm mx-auto mt-auto mb-4">
+<h3 class="font-card-label text-[12px] uppercase tracking-widest text-on-surface-variant mb-4 pl-2">Select Payment App</h3>
+<!-- App Carousel -->
+<div class="flex space-x-4 overflow-x-auto pb-4 pl-2 pr-6"><!-- GPay (Selected) - Fixed position -->
+<div class="relative flex-shrink-0 cursor-pointer group">
+    <div class="w-16 h-16 rounded-2xl bg-surface-white flex items-center justify-center p-2 shadow-lg ring-2 ring-primary-container">
+        <img alt="Google Pay" class="w-full h-full object-contain" data-alt="A stylized logo of Google Pay..." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD9x93t3kBju-MizfKomk2SjYqyTaIyS4XSZgzG8CdIAjTZO7U6Rt6sA2Sjzv3z5-3Y3Cwkq1JHPGLnPb7eF_tqg6dwGX0LhdAKKg00cM0NlLnwaTzecVUT8bPvdkD_J0QMEN9BG6tZ_YfLHak7MXHlKcHj2YYI9cQahrhgbar2z-9gsMjuB-lQCHTq_Xf5MSvq7Q0lML_oQW-tW9mN7QB_zlBXc_vsnsF1T4jbT1txOFxZ_UHNUNIo_QOvfYGQ_SfCwy9s1j8kgOJS">
+    </div>
+    <div class="absolute -top-2 -right-2 w-6 h-6 bg-green-settled rounded-full flex items-center justify-center border-2 border-surface">
+        <span class="material-symbols-outlined text-surface text-[14px]" style="font-variation-settings: 'FILL' 1;">check</span>
+    </div>
+</div>
+
+<!-- Scrollable container for the rest -->
+<div class="flex space-x-4 overflow-x-auto pb-4 pl-4 pr-6 border-l border-outline-variant/30">
+    <!-- PhonePe -->
+    <div class="relative flex-shrink-0 cursor-pointer group">
+        <div class="w-16 h-16 rounded-2xl bg-[#6739B7] flex items-center justify-center p-2 opacity-60 group-hover:opacity-100 transition-opacity">
+            <span class="material-symbols-outlined text-white text-[32px]">account_balance_wallet</span>
+        </div>
+    </div>
+    <!-- Paytm -->
+    <div class="relative flex-shrink-0 cursor-pointer group">
+        <div class="w-16 h-16 rounded-2xl bg-[#002970] flex items-center justify-center p-2 opacity-60 group-hover:opacity-100 transition-opacity">
+            <span class="text-white font-bold text-xl">Paytm</span>
+        </div>
+    </div>
+    <!-- Amazon Pay -->
+    <div class="relative flex-shrink-0 cursor-pointer group">
+        <div class="w-16 h-16 rounded-2xl bg-white flex items-center justify-center p-2 opacity-60 group-hover:opacity-100 transition-opacity">
+            <span class="text-black font-bold">Amazon</span>
+        </div>
+    </div>
+    <!-- Add Button -->
+    <div class="relative flex-shrink-0 cursor-pointer group">
+        <div class="w-16 h-16 rounded-full bg-surface-container-high border-2 border-dashed border-outline-variant flex items-center justify-center group-hover:bg-surface-variant transition-colors">
+            <span class="material-symbols-outlined text-on-surface">add</span>
+        </div>
+    </div>
+</div></div>
+<!-- Primary Pay Button -->
+<div class="fixed bottom-0 left-0 right-0 p-container-margin bg-gradient-to-t from-background to-transparent pt-10" style="width: 390px; left: 50%; transform: translateX(-50%); z-index: 50;">
+    <button class="w-full bg-[#6DD400] font-greeting text-[20px] py-5 rounded-[24px] flex justify-between items-center px-8 hover:scale-[0.98] transition-transform shadow-[0_8px_32px_rgba(109,212,0,0.3)] max-w-sm mx-auto" style="color: rgb(0, 0, 0);">
+        <span class="">Pay</span>
+        <span class="material-symbols-outlined">arrow_forward</span>
+    </button>
+</div>
+</div>
+
+
+
+
+</body></html>

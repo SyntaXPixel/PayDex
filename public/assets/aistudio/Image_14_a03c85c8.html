@@ -1,0 +1,245 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Split Breakdown - UPI Tracker</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,100..900;1,100..900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-tertiary": "#4c2700",
+                    "on-error": "#690005",
+                    "tertiary-container": "#d27c21",
+                    "error": "#ffb4ab",
+                    "on-primary-fixed-variant": "#491ec2",
+                    "outline": "#938ea0",
+                    "primary-container": "#957cff",
+                    "surface-dim": "#131313",
+                    "on-primary-fixed": "#1d0061",
+                    "on-tertiary-fixed-variant": "#6d3a00",
+                    "on-tertiary-container": "#432100",
+                    "outline-variant": "#484555",
+                    "surface-white": "#FFFFFF",
+                    "on-background": "#e5e2e1",
+                    "on-secondary-fixed": "#001d33",
+                    "secondary-fixed-dim": "#96ccff",
+                    "amber-owed": "#F5A623",
+                    "tertiary-fixed": "#ffdcc2",
+                    "on-surface-variant": "#cac4d7",
+                    "on-secondary-container": "#002c49",
+                    "tertiary-fixed-dim": "#ffb77a",
+                    "background": "#0A0A0A",
+                    "surface": "#131313",
+                    "primary-fixed-dim": "#cabeff",
+                    "orange-payment": "#E8521A",
+                    "error-container": "#93000a",
+                    "inverse-surface": "#e5e2e1",
+                    "on-primary-container": "#2b0087",
+                    "on-surface": "#e5e2e1",
+                    "surface-tint": "#cabeff",
+                    "on-secondary-fixed-variant": "#004a76",
+                    "surface-bright": "#3a3939",
+                    "surface-container-high": "#2a2a2a",
+                    "on-primary": "#320099",
+                    "inverse-primary": "#623fda",
+                    "on-tertiary-fixed": "#2e1500",
+                    "surface-container": "#201f1f",
+                    "tertiary": "#ffb77a",
+                    "surface-container-highest": "#353534",
+                    "secondary-fixed": "#cee5ff",
+                    "primary": "#cabeff",
+                    "surface-variant": "#353534",
+                    "on-error-container": "#ffdad6",
+                    "inverse-on-surface": "#313030",
+                    "green-settled": "#6DD400",
+                    "secondary-container": "#2497e4",
+                    "surface-container-low": "#1c1b1b",
+                    "secondary": "#96ccff",
+                    "surface-container-lowest": "#0e0e0e",
+                    "primary-fixed": "#e6deff",
+                    "on-secondary": "#003353",
+                    "brand-purple": "#7B5CF5"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px",
+                    "bento": "24px"
+            },
+            "spacing": {
+                    "card-padding": "24px",
+                    "card-gap": "12px",
+                    "base-unit": "4px",
+                    "container-margin": "20px"
+            },
+            "fontFamily": {
+                    "greeting": [
+                            "Hanken Grotesk"
+                    ],
+                    "hero-stat-mobile": [
+                            "Hanken Grotesk"
+                    ],
+                    "hero-stat": [
+                            "Hanken Grotesk"
+                    ],
+                    "card-label": [
+                            "Hanken Grotesk"
+                    ],
+                    "app-title": [
+                            "Hanken Grotesk"
+                    ]
+            },
+            "fontSize": {
+                    "greeting": [
+                            "26px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "hero-stat-mobile": [
+                            "32px",
+                            {
+                                    "lineHeight": "1.1",
+                                    "letterSpacing": "-0.01em",
+                                    "fontWeight": "900"
+                            }
+                    ],
+                    "hero-stat": [
+                            "48px",
+                            {
+                                    "lineHeight": "1.1",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "900"
+                            }
+                    ],
+                    "card-label": [
+                            "14px",
+                            {
+                                    "lineHeight": "1.4",
+                                    "letterSpacing": "0.01em",
+                                    "fontWeight": "500"
+                            }
+                    ],
+                    "app-title": [
+                            "20px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "fontWeight": "700"
+                            }
+                    ]
+            }
+    },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #0A0A0A;
+        }
+        .topo-texture {
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z' fill='%23ffffff' fill-opacity='0.05' fill-rule='evenodd'/%3E%3C/svg%3E");
+        }
+    </style>
+</head>
+<body class="text-on-surface antialiased min-h-screen flex flex-col pb-24">
+<!-- TopAppBar -->
+<header class="sticky top-0 z-50 flex items-center justify-between px-container-margin py-4 w-full bg-background/80 backdrop-blur-md">
+<div class="flex items-center gap-3">
+<button class="text-primary hover:opacity-80 transition-opacity scale-95 active:transition-transform p-2 -ml-2">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<h1 class="font-app-title text-app-title text-on-surface">Split Breakdown</h1>
+</div>
+<button class="text-on-surface-variant hover:opacity-80 transition-opacity scale-95 active:transition-transform p-2 -mr-2">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+</header>
+<main class="flex-1 px-container-margin space-y-card-gap">
+<!-- Hero Card -->
+<div class="rounded-bento bg-amber-owed p-card-padding relative overflow-hidden topo-texture shadow-none flex flex-col gap-4 mt-2">
+<div class="relative z-10 flex flex-col">
+<span class="font-card-label text-card-label text-white/90 uppercase tracking-wider mb-1">Split Summary</span>
+<span class="font-hero-stat-mobile text-hero-stat-mobile text-white">₹500</span>
+</div>
+<div class="relative z-10 space-y-3 mt-2">
+<div class="flex justify-between items-end">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-surface-container-lowest">check_circle</span>
+<span class="font-card-label text-card-label text-surface-container-lowest font-bold">Recovered: ₹375</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-surface-container-lowest">pending</span>
+<span class="font-card-label text-card-label text-surface-container-lowest font-bold opacity-80">Pending: ₹125</span>
+</div>
+</div>
+<!-- Progress Bar -->
+<div class="w-full bg-surface-container-highest/30 rounded-full h-3 mt-2 overflow-hidden">
+<div class="bg-surface-white h-full rounded-full w-[75%]"></div>
+</div>
+</div>
+</div>
+<!-- Breakdown List -->
+<div class="mt-6 space-y-3"><!-- Alex Johnson - Pending -->
+<div class="rounded-[20px] bg-surface-container p-4 flex items-center justify-between">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full bg-surface-variant overflow-hidden">
+<img alt="Avatar" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAA0yZG9it-_SWnwNnY39i-cEJ_Go7CXX6uffRG_noQK812D5xNNerCkaeFiKWxIW3XkztLwVJenS1q5MHuBje39Vz4tWk65EdPp7GrWnCpKkuLI5tdIve-HcFyWPVxyKlQ4JLL1biZZe2ttneXCLwhXFMP2uhzV61lch1E8KuRwn-xOcG16mEZGbFQ_ovx9G3i8RAVCsYGgUGLn6UKqpJOgf4DljpvUmsWWLnA3vEOmfTL0622W9V5g0hEu2i-cDugiE34lhl8cOT-">
+</div>
+<div class="flex flex-col">
+<span class="font-card-label text-[16px] font-bold text-white">Alex Johnson</span>
+<span class="font-card-label text-[14px] text-on-surface-variant">₹125</span>
+</div>
+</div>
+<div class="flex gap-2"><div class="w-7 h-7 rounded-full border-2 border-outline-variant"></div></div>
+</div>
+<!-- Sarah Smith - Settled -->
+<div class="rounded-[20px] p-4 flex items-center justify-between bg-surface-container">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full bg-surface-variant overflow-hidden">
+<div class="w-full h-full bg-primary/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined">person</span>
+</div>
+</div>
+<div class="flex flex-col"><span class="font-card-label text-[16px] font-bold text-white">Sarah Smith</span><span class="font-card-label text-[14px] text-on-surface-variant">₹125 • Settled</span></div>
+</div>
+<div class="w-7 h-7 rounded-full bg-green-settled flex items-center justify-center text-white"><span class="material-symbols-outlined text-[18px] font-bold">check</span></div>
+</div>
+<!-- You - Pending -->
+<div class="rounded-[20px] bg-surface-container p-4 flex items-center justify-between">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full bg-primary/30 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined">person_pin</span>
+</div>
+<div class="flex flex-col">
+<span class="font-card-label text-[16px] font-bold text-white">You</span>
+<span class="font-card-label text-[14px] text-on-surface-variant">₹125</span>
+</div>
+</div>
+<div class="flex gap-2"><div class="w-7 h-7 rounded-full border-2 border-outline-variant"></div></div>
+</div>
+<!-- Mike Davis - Pending -->
+<div class="rounded-[20px] bg-surface-container p-4 flex items-center justify-between">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full bg-surface-variant overflow-hidden">
+<div class="w-full h-full bg-secondary/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined">person</span>
+</div>
+</div>
+<div class="flex flex-col">
+<span class="font-card-label text-[16px] font-bold text-white">Mike Davis</span>
+<span class="font-card-label text-[14px] text-on-surface-variant">₹125</span>
+</div>
+</div>
+<div class="flex gap-2"><div class="w-7 h-7 rounded-full border-2 border-outline-variant"></div></div>
+</div></div>
+</main>
+</body></html>

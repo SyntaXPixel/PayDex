@@ -1,0 +1,1164 @@
+package com.example.ui.screens
+
+import android.media.MediaPlayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import com.example.ui.components.PayDexMotion
+import com.example.ui.components.bentoClickable
+import com.example.ui.components.staggeredEntrance
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.example.ui.components.getCategoryIcon
+import com.example.ui.components.topographicTexture
+import com.example.util.AudioRecorderHelper
+import java.io.File
+import com.example.ui.theme.AmberOwed
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandGreen
+import com.example.ui.theme.BrandPurple
+import com.example.ui.theme.BrandYellow
+import com.example.ui.theme.ErrorColor
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.GreenSettled
+import com.example.ui.theme.NavPillWhite
+import com.example.ui.theme.OnSurface
+import com.example.ui.theme.OnSurfaceVariant
+import com.example.ui.theme.OutlineColor
+import com.example.ui.theme.OutlineVariant
+import com.example.ui.theme.PrimaryPurple
+import com.example.ui.theme.PureBlack
+import com.example.ui.theme.SecondaryBlue
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.getJournalCardColor
+import com.example.ui.viewmodel.PayDexViewModel
+import kotlinx.coroutines.delay
+import java.text.DecimalFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PaymentDetailScreen(
+    viewModel: PayDexViewModel,
+    modifier: Modifier = Modifier
+) {
+    val transaction by viewModel.selectedTransaction.collectAsStateWithLifecycle()
+    val allTransactions by viewModel.allTransactions.collectAsStateWithLifecycle()
+    val splitShares by viewModel.selectedSplitShares.collectAsStateWithLifecycle()
+    val customGroups by viewModel.customGroups.collectAsStateWithLifecycle()
+    val showDeleteConfirm by viewModel.showDeleteConfirm.collectAsStateWithLifecycle()
+
+    var showIndividualsList by remember { mutableStateOf(false) }
+
+    val receiptPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.attachReceiptToSelectedTransaction(uri.toString())
+        }
+    }
+
+    val context = LocalContext.current
+    val df = DecimalFormat("#,##0")
+    val dateFormat = SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault())
+    val tx = transaction
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(PureBlack)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 48.dp)
+        ) {
+            // Top App Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { viewModel.navigateBack() },
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceContainer)
+                        .testTag("detail_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = OnSurface
+                    )
+                }
+
+                Text(
+                    text = "Details",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OnSurface,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(
+                        onClick = { tx?.let { viewModel.openEditInRecordCash(it) } },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceContainer)
+                            .testTag("detail_edit_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "Edit",
+                            tint = BrandPurple
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.openDeleteConfirm() },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceContainer)
+                            .testTag("detail_delete_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "Delete",
+                            tint = ErrorColor
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (tx == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(SurfaceContainer)
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Transaction not found",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OnSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "This entry may have been deleted.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = OnSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                val categoryIcon = getCategoryIcon(tx.category)
+
+                val (freqCount, freqSum) = viewModel.getPayeeFrequencyStats(tx.payeeName, allTransactions)
+
+                val settledPct = if (splitShares.isNotEmpty()) {
+                    val total = splitShares.sumOf { it.shareAmount }
+                    val settled = splitShares.filter { it.isSettled }.sumOf { it.shareAmount }
+                    if (total > 0) ((settled / total) * 100).roundToInt() else 0
+                } else 0
+
+                val cardBg = getJournalCardColor(tx.id)
+                val contentColor = if (cardBg == BrandGreen || cardBg == BrandYellow) PureBlack else SurfaceWhite
+                val contentSubtle = if (cardBg == BrandGreen || cardBg == BrandYellow) PureBlack.copy(alpha = 0.82f) else SurfaceWhite.copy(alpha = 0.85f)
+                val pillBg = if (cardBg == BrandGreen || cardBg == BrandYellow) PureBlack.copy(alpha = 0.14f) else SurfaceWhite.copy(alpha = 0.22f)
+                val textureColor = if (cardBg == BrandGreen || cardBg == BrandYellow) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+                val dividerColor = if (cardBg == BrandGreen || cardBg == BrandYellow) PureBlack.copy(alpha = 0.15f) else SurfaceWhite.copy(alpha = 0.2f)
+
+                val animatedSplitProgress by animateFloatAsState(
+                    targetValue = (settledPct / 100f).coerceIn(0f, 1f),
+                    animationSpec = tween(550, easing = PayDexMotion.EmphasizedDecel),
+                    label = "detail_split_progress"
+                )
+
+                // Hero Card: Payment Focus (Sequential Card Color)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredEntrance(0)
+                        .animateContentSize()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cardBg)
+                        .topographicTexture(textureColor)
+                        .padding(24.dp)
+                        .testTag("detail_hero_card")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(pillBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = categoryIcon,
+                                    contentDescription = tx.category,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+
+                            // Payment App tag in top right
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(pillBg)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Payments,
+                                    contentDescription = "App",
+                                    tint = contentColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = tx.paymentApp,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = contentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Column {
+                            Text(
+                                text = "₹${df.format(tx.amount)}",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = contentColor,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = tx.payeeName,
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = contentColor,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            if (tx.payeeUpiId.isNotBlank()) {
+                                Text(
+                                    text = tx.payeeUpiId,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = contentSubtle,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+
+                            // Classification Tag under Payee & UPI: Self, Individuals, or Group - {groupname}
+                            val isSplit = tx.transactionType == "SPLIT"
+                            val isGroupSplit = isSplit && !tx.groupId.isNullOrBlank()
+
+                            if (isGroupSplit) {
+                                val matchedGroup = customGroups.find { it.id == tx.groupId }
+                                val groupName = matchedGroup?.name ?: "Group"
+                                Row(
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .clip(CircleShape)
+                                        .background(pillBg)
+                                        .clickable {
+                                            if (matchedGroup != null) {
+                                                viewModel.openGroupDetail(matchedGroup)
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Groups,
+                                        contentDescription = "Group",
+                                        tint = contentColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Group - $groupName",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = contentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (matchedGroup != null) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ChevronRight,
+                                            contentDescription = "Open Group",
+                                            tint = contentColor,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            } else if (isSplit) {
+                                Column(modifier = Modifier.padding(top = 8.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(pillBg)
+                                            .clickable { showIndividualsList = !showIndividualsList }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.CallSplit,
+                                            contentDescription = "Individuals",
+                                            tint = contentColor,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Individuals",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = contentColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Icon(
+                                            imageVector = if (showIndividualsList) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = "Toggle Participants",
+                                            tint = contentColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+
+                                    if (showIndividualsList) {
+                                        val participantNames = splitShares
+                                            .filter { !it.isCurrentUser }
+                                            .map { it.participantName }
+                                        if (participantNames.isNotEmpty()) {
+                                            Text(
+                                                text = participantNames.joinToString(", "),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = contentColor,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .clip(CircleShape)
+                                        .background(pillBg)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = "Self",
+                                        tint = contentColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Self",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = contentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            if (tx.note.isNotBlank()) {
+                                Text(
+                                    text = "\"${tx.note}\"",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = contentColor,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(dividerColor)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = dateFormat.format(Date(tx.timestamp)),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = contentSubtle
+                            )
+                        }
+
+                        // Real Working Voice Note Player - ONLY renders if transaction actually has a voice note
+                        if (tx.hasVoiceNote) {
+                            val audioPath = remember(tx.voiceFilePath) {
+                                tx.voiceFilePath?.takeIf { File(it).exists() }
+                                    ?: AudioRecorderHelper.getOrCreateSampleAudioFile(context)
+                            }
+                            var totalVoiceDuration by remember(tx.voiceNoteDurationSec) {
+                                mutableIntStateOf(if (tx.voiceNoteDurationSec > 0) tx.voiceNoteDurationSec else 6)
+                            }
+                            var isPlayingVoice by remember { mutableStateOf(false) }
+                            var voiceProgressSec by remember { mutableIntStateOf(0) }
+                            val mediaPlayer = remember { MediaPlayer() }
+
+                            DisposableEffect(audioPath) {
+                                onDispose {
+                                    try {
+                                        if (mediaPlayer.isPlaying) mediaPlayer.stop()
+                                        mediaPlayer.release()
+                                    } catch (_: Exception) {}
+                                }
+                            }
+
+                            LaunchedEffect(isPlayingVoice) {
+                                while (isPlayingVoice) {
+                                    try {
+                                        if (mediaPlayer.isPlaying) {
+                                            voiceProgressSec = (mediaPlayer.currentPosition / 1000).coerceAtMost(totalVoiceDuration)
+                                        }
+                                    } catch (_: Exception) {}
+                                    delay(200L)
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pillBg)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(contentColor)
+                                            .clickable {
+                                                if (isPlayingVoice) {
+                                                    try { mediaPlayer.pause() } catch (_: Exception) {}
+                                                    isPlayingVoice = false
+                                                } else {
+                                                    try {
+                                                        mediaPlayer.reset()
+                                                        mediaPlayer.setDataSource(audioPath)
+                                                        mediaPlayer.prepare()
+                                                        val actualDurSec = mediaPlayer.duration / 1000
+                                                        if (actualDurSec > 0) {
+                                                            totalVoiceDuration = actualDurSec
+                                                        }
+                                                        val seekSec = voiceProgressSec.coerceIn(0, totalVoiceDuration)
+                                                        mediaPlayer.seekTo(seekSec * 1000)
+                                                        mediaPlayer.setOnCompletionListener {
+                                                            isPlayingVoice = false
+                                                            voiceProgressSec = 0
+                                                        }
+                                                        mediaPlayer.setOnErrorListener { _, _, _ ->
+                                                            isPlayingVoice = false
+                                                            voiceProgressSec = 0
+                                                            viewModel.showToastMessage("Could not play voice note")
+                                                            true
+                                                        }
+                                                        mediaPlayer.start()
+                                                        isPlayingVoice = true
+                                                    } catch (_: Exception) {
+                                                        isPlayingVoice = false
+                                                        viewModel.showToastMessage("Could not play voice note")
+                                                    }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPlayingVoice) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                            contentDescription = if (isPlayingVoice) "Pause" else "Play",
+                                            tint = if (contentColor == PureBlack) cardBg else PureBlack,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+
+                                    Slider(
+                                        value = voiceProgressSec.toFloat(),
+                                        onValueChange = { newSec ->
+                                            voiceProgressSec = newSec.toInt()
+                                            try {
+                                                if (mediaPlayer.isPlaying) {
+                                                    mediaPlayer.seekTo(newSec.toInt() * 1000)
+                                                }
+                                            } catch (_: Exception) {}
+                                        },
+                                        valueRange = 0f..totalVoiceDuration.toFloat().coerceAtLeast(1f),
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = contentColor,
+                                            activeTrackColor = contentColor,
+                                            inactiveTrackColor = contentColor.copy(alpha = 0.25f)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(24.dp)
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp, start = 44.dp, end = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    val currMin = voiceProgressSec / 60
+                                    val currSec = voiceProgressSec % 60
+                                    val totMin = totalVoiceDuration / 60
+                                    val totSec = totalVoiceDuration % 60
+                                    Text(
+                                        text = "${currMin}:${currSec.toString().padStart(2, '0')} - ${totMin}:${totSec.toString().padStart(2, '0')}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = contentSubtle,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Quick Info Bento Row (Category & Location)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredEntrance(1),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(92.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(SurfaceContainer)
+                            .bentoClickable(scaleDown = 0.96f) { viewModel.openEditInRecordCash(tx) }
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = categoryIcon,
+                                contentDescription = "Category",
+                                tint = BrandPurple,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = tx.category,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(92.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(SurfaceContainer)
+                            .bentoClickable(scaleDown = 0.96f) { viewModel.openEditInRecordCash(tx) }
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocationOn,
+                                contentDescription = "Location",
+                                tint = BrandPurple,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = tx.location.ifBlank { "Location" },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (tx.location.isBlank()) OnSurfaceVariant else OnSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Live Frequency Card (Blue)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredEntrance(2)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(BrandBlue)
+                        .topographicTexture(Color.White.copy(alpha = 0.12f))
+                        .padding(20.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(SurfaceWhite.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Repeat,
+                                contentDescription = "Month",
+                                tint = SurfaceWhite,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "${freqCount}x this month",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = SurfaceWhite,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "₹${df.format(freqSum)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SurfaceWhite.copy(alpha = 0.88f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Split Insight Section (Yellow Border & Accent) - Only for Split Transactions
+                if (tx.transactionType == "SPLIT") {
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(SurfaceContainer)
+                            .border(1.5.dp, BrandYellow, RoundedCornerShape(24.dp))
+                            .clickable { viewModel.openSplitBreakdown(tx.id) }
+                            .padding(22.dp)
+                            .testTag("split_insight_drilldown")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Split Insight",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = OnSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = "Drilldown",
+                                    tint = BrandYellow,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Recovery Progress",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnSurfaceVariant,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "$settledPct% Settled",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BrandYellow,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                // Recovery Progress Bar
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(CircleShape)
+                                        .background(SurfaceWhite.copy(alpha = 0.12f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(animatedSplitProgress)
+                                            .height(8.dp)
+                                            .clip(CircleShape)
+                                            .background(BrandYellow)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Settlement Status Action Card for Non-Split Transactions
+                if (tx.transactionType != "SPLIT") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(SurfaceContainer)
+                            .border(
+                                1.dp,
+                                when {
+                                    tx.isSettled -> GreenSettled.copy(alpha = 0.35f)
+                                    tx.isOwedToUser -> BrandPurple.copy(alpha = 0.45f)
+                                    else -> AmberOwed.copy(alpha = 0.45f)
+                                },
+                                RoundedCornerShape(24.dp)
+                            )
+                            .padding(18.dp)
+                            .testTag("detail_settlement_card")
+                    ) {
+                        if (tx.isSettled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = GreenSettled, modifier = Modifier.size(20.dp))
+                                    Text(
+                                        text = "Settled",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = GreenSettled,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(SurfaceContainerHigh)
+                                        .clickable { viewModel.toggleTransactionSettled(tx) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Filled.Replay, contentDescription = "Reopen", tint = OnSurfaceVariant, modifier = Modifier.size(14.dp))
+                                    Text("Mark Pending", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else if (tx.isOwedToUser) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "Pending Receivable • ${tx.payeeName} owes you ₹${df.format(tx.amount)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = OnSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(GreenSettled)
+                                            .clickable { viewModel.toggleTransactionSettled(tx) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                                            Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(AmberOwed.copy(alpha = 0.2f))
+                                            .clickable { viewModel.nudgePayeeDirect(context, tx.payeeName, tx.amount) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = AmberOwed, modifier = Modifier.size(14.dp))
+                                            Text("Send Reminder", style = MaterialTheme.typography.labelMedium, color = AmberOwed, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "Pending Payable • You owe ${tx.payeeName} ₹${df.format(tx.amount)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = OnSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1.2f)
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(AmberOwed)
+                                            .clickable { viewModel.payAndSettleTransaction(context, tx) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Icon(Icons.Filled.Payment, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                                            Text("Pay via UPI", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(0.8f)
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(SurfaceContainerHigh)
+                                            .clickable { viewModel.toggleTransactionSettled(tx) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("Mark Paid", style = MaterialTheme.typography.labelMedium, color = OnSurface, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
+                // Add / View Receipt Card (Opens Photo Picker or Full Receipt Viewer)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(SurfaceContainer)
+                        .border(1.5.dp, OutlineColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                        .then(
+                            if (tx.receiptUri == null) {
+                                Modifier.clickable { receiptPickerLauncher.launch("image/*") }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(20.dp)
+                        .testTag("detail_receipt_card"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (tx.receiptUri != null) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                        contentDescription = "Receipt",
+                                        tint = BrandPurple,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Attached Receipt",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Replace",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BrandPurple,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { receiptPickerLauncher.launch("image/*") }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                    Text(
+                                        text = "Remove",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ErrorColor,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { viewModel.attachReceiptToSelectedTransaction(null) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            // Full natural aspect photo display (no square crop)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(PureBlack)
+                                    .clickable { viewModel.openReceiptViewerModal() }
+                            ) {
+                                AsyncImage(
+                                    model = tx.receiptUri,
+                                    contentDescription = "Receipt Image",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 160.dp, max = 360.dp)
+                                        .clip(RoundedCornerShape(16.dp)),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+
+                            Text(
+                                text = "Tap photo to view full screen",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OnSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            )
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(CircleShape)
+                                    .background(SurfaceContainerHigh),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AddAPhoto,
+                                    contentDescription = "Receipt",
+                                    tint = BrandPurple,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Text(
+                                text = "Receipt",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Delete Confirmation Modal Bottom Sheet
+        if (showDeleteConfirm) {
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.closeDeleteConfirm() },
+                sheetState = rememberModalBottomSheetState(),
+                containerColor = SurfaceDark,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp)
+                        .navigationBarsPadding(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Text(
+                        text = "Delete this transaction?",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = OnSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, OutlineVariant, RoundedCornerShape(16.dp))
+                                .clickable { viewModel.closeDeleteConfirm() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(ErrorContainer)
+                                .clickable { viewModel.deleteCurrentTransaction() }
+                                .testTag("confirm_delete_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Delete",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SurfaceWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,265 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "amber-owed": "#F5A623",
+                        "green-settled": "#6DD400",
+                        "on-error-container": "#ffdad6",
+                        "surface-bright": "#3a3939",
+                        "surface-container-high": "#2a2a2a",
+                        "tertiary-fixed": "#ffdcc2",
+                        "surface-container-low": "#1c1b1b",
+                        "tertiary": "#ffb77a",
+                        "primary": "#cabeff",
+                        "on-secondary-fixed-variant": "#004a76",
+                        "on-background": "#e5e2e1",
+                        "background": "#0A0A0A",
+                        "orange-payment": "#E8521A",
+                        "tertiary-fixed-dim": "#ffb77a",
+                        "secondary-fixed-dim": "#96ccff",
+                        "on-surface": "#e5e2e1",
+                        "error-container": "#93000a",
+                        "on-tertiary": "#4c2700",
+                        "error": "#ffb4ab",
+                        "inverse-primary": "#623fda",
+                        "primary-fixed-dim": "#cabeff",
+                        "surface-variant": "#353534",
+                        "on-primary-fixed": "#1d0061",
+                        "on-primary": "#320099",
+                        "on-secondary-fixed": "#001d33",
+                        "outline-variant": "#484555",
+                        "inverse-on-surface": "#313030",
+                        "on-tertiary-fixed": "#2e1500",
+                        "primary-container": "#7B5CF5",
+                        "on-tertiary-container": "#432100",
+                        "on-secondary-container": "#002c49",
+                        "secondary-container": "#2B9BE8",
+                        "surface-dim": "#131313",
+                        "on-primary-fixed-variant": "#491ec2",
+                        "on-surface-variant": "#cac4d7",
+                        "on-tertiary-fixed-variant": "#6d3a00",
+                        "on-primary-container": "#2b0087",
+                        "surface-container-highest": "#353534",
+                        "on-error": "#690005",
+                        "secondary": "#96ccff",
+                        "surface-tint": "#cabeff",
+                        "surface-container": "#201f1f",
+                        "secondary-fixed": "#cee5ff",
+                        "on-secondary": "#003353",
+                        "surface-container-lowest": "#0e0e0e",
+                        "surface-white": "#FFFFFF",
+                        "outline": "#938ea0",
+                        "primary-fixed": "#e6deff",
+                        "tertiary-container": "#d27c21",
+                        "surface": "#131313",
+                        "inverse-surface": "#e5e2e1"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "24xl": "24px",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "container-margin": "20px",
+                        "card-padding": "24px",
+                        "card-gap": "12px",
+                        "base-unit": "4px"
+                    },
+                    "fontFamily": {
+                        "greeting": ["Hanken Grotesk"],
+                        "app-title": ["Hanken Grotesk"],
+                        "card-label": ["Hanken Grotesk"],
+                        "hero-stat": ["Hanken Grotesk"],
+                        "hero-stat-mobile": ["Hanken Grotesk"]
+                    },
+                    "fontSize": {
+                        "greeting": ["26px", {"lineHeight": "1.2", "fontWeight": "700"}],
+                        "app-title": ["20px", {"lineHeight": "1.2", "fontWeight": "700"}],
+                        "card-label": ["14px", {"lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "500"}],
+                        "hero-stat": ["48px", {"lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "900"}],
+                        "hero-stat-mobile": ["32px", {"lineHeight": "1.1", "letterSpacing": "-0.01em", "fontWeight": "900"}]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            background-color: #0A0A0A;
+            font-family: 'Hanken Grotesk', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .topo-texture {
+            mask-image: radial-gradient(circle at top right, black, transparent 70%);
+            background-image: repeating-radial-gradient(circle at 100% 0%, transparent 0, transparent 10px, rgba(255,255,255,0.1) 10px, rgba(255,255,255,0.1) 11px);
+        }
+        .topo-wave {
+            background-image: repeating-linear-gradient(45deg, transparent 0, transparent 20px, rgba(255,255,255,0.05) 20px, rgba(255,255,255,0.05) 22px);
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="text-on-surface antialiased overflow-x-hidden min-h-screen">
+<!-- Top App Bar -->
+<header class="flex justify-between items-center px-container-margin py-4 w-full sticky top-0 z-50 bg-transparent">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: &quot;FILL&quot; 1;">account_balance_wallet</span>
+<h1 class="font-app-title text-app-title text-on-surface">PayDex</h1>
+</div>
+<div class="flex items-center gap-4">
+<button class="hover:opacity-80 transition-opacity active:scale-95">
+<span class="material-symbols-outlined text-on-surface-variant">notifications</span>
+</button>
+<div class="w-10 h-10 rounded-full overflow-hidden border-2 border-surface-variant">
+<img alt="User profile" class="w-full h-full object-cover" data-alt="A close-up portrait of a stylish young man with a friendly expression, set against a blurred urban background. The lighting is soft and natural, emphasizing a clean and modern aesthetic. The overall mood is approachable and professional, fitting into a high-end financial application's user profile section with deep blacks and vibrant UI elements." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBmEmrmKFluUHYT0xIPx7LQQOu9HA4t0VV29dJdHQvUnD7agIRWvNZXhMArFqY6PVioGrfOgoUeLcwgLNib4uYF-pnM5ktCt1ZKDVa-JWn-AfaBPCbC0BsJ9YHSxmXbe0-AoDApTqVAERm1YYzIq-VLikYhHyP_YsZSruMPkjBQk9WnEqy9TAuIkQocm2l8pMpxJQ0VAPSmpMx-1hYSvnWSjRu-SJWgRPR4l_ulKcXlJgXpf5Mai2gTnWPiKq0JEM39FQvH2Ct54MTg">
+</div>
+</div>
+</header>
+<main class="px-container-margin pt-4 pb-32">
+<!-- Greeting Section -->
+<section class="mb-8">
+<h2 class="font-greeting text-greeting text-on-surface">Hello, Rahul</h2>
+<p class="text-on-surface-variant font-card-label mt-1">Your finances are looking sharp today.</p>
+</section>
+<!-- Bento Grid -->
+<div class="grid grid-cols-2 gap-card-gap">
+<!-- Owed to You Card -->
+<div class="col-span-1 h-44 bg-primary-container rounded-24xl p-card-padding relative overflow-hidden flex flex-col justify-between transition-transform active:scale-95">
+<div class="topo-texture absolute inset-0 pointer-events-none"></div>
+<div class="z-10">
+<span class="material-symbols-outlined text-white text-2xl" style="font-variation-settings: &quot;FILL&quot; 1;">currency_rupee</span>
+</div>
+<div class="z-10">
+<div class="font-hero-stat-mobile text-hero-stat-mobile text-white">₹1,450</div>
+<div class="font-card-label text-card-label text-white/80">Owed to You</div>
+</div>
+</div>
+<!-- You Owe Card -->
+<div class="col-span-1 h-44 bg-amber-owed rounded-24xl p-card-padding relative overflow-hidden flex flex-col justify-between transition-transform active:scale-95">
+<div class="topo-texture absolute inset-0 pointer-events-none"></div>
+<div class="z-10">
+<span class="material-symbols-outlined text-white text-2xl" style="font-variation-settings: &quot;FILL&quot; 1;">local_fire_department</span>
+</div>
+<div class="z-10">
+<div class="font-hero-stat-mobile text-hero-stat-mobile text-white">₹320</div>
+<div class="font-card-label text-card-label text-white/80">You Owe</div>
+</div>
+</div>
+<!-- Pending Dues Card (Full Width) -->
+<div class="col-span-2 h-48 bg-secondary-container rounded-24xl p-card-padding relative overflow-hidden flex flex-col justify-between transition-transform active:scale-95">
+<div class="topo-wave absolute inset-0 pointer-events-none opacity-40"></div>
+<div class="z-10">
+<span class="material-symbols-outlined text-white text-2xl" style="font-variation-settings: &quot;FILL&quot; 1;">nightlight</span>
+</div>
+<div class="z-10">
+<div class="font-hero-stat text-hero-stat text-white">3 Pending</div>
+<div class="font-card-label text-card-label text-white/80 uppercase tracking-widest">Dues Waiting</div>
+</div>
+</div>
+<!-- Settled Card -->
+<div class="col-span-1 h-40 bg-green-settled rounded-24xl p-card-padding relative overflow-hidden flex flex-col justify-between transition-transform active:scale-95">
+<div class="z-10">
+<span class="material-symbols-outlined text-white text-2xl" style="font-variation-settings: &quot;FILL&quot; 1;">check_circle</span>
+</div>
+<div class="z-10">
+<div class="font-app-title text-app-title text-white">₹800</div>
+<div class="font-card-label text-card-label text-white/90">Settled</div>
+</div>
+</div>
+<!-- Last Payment Card -->
+<div class="col-span-1 h-40 bg-orange-payment rounded-24xl p-card-padding relative overflow-hidden flex flex-col justify-between transition-transform active:scale-95">
+<div class="z-10">
+<span class="material-symbols-outlined text-white text-2xl" style="font-variation-settings: &quot;FILL&quot; 1;">receipt_long</span>
+</div>
+<div class="z-10">
+<div class="font-app-title text-app-title text-white">₹250</div>
+<div class="font-card-label text-card-label text-white/90">Last Payment</div>
+</div>
+</div>
+</div>
+<!-- Recent Activity Header -->
+<div class="flex justify-between items-center mt-8 mb-4">
+<h3 class="font-app-title text-on-surface">Recent Journal</h3>
+<button class="text-primary font-card-label">View All</button>
+</div>
+<!-- Quick List Item (Small decoration to fill space) -->
+<div class="bg-surface-container-low rounded-xl p-4 flex items-center justify-between mb-3 border border-outline-variant/10">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-primary">person</span>
+</div>
+<div>
+<div class="font-card-label text-on-surface">Coffee with Amit</div>
+<div class="text-xs text-on-surface-variant">Today, 2:30 PM</div>
+</div>
+</div>
+<div class="text-green-settled font-bold">+₹120</div>
+</div>
+</main>
+<!-- Bottom Navigation Pill -->
+<nav class="fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center px-6 bg-surface-white rounded-full w-3/4 mb-6 mx-auto shadow-[0px_8px_16px_rgba(0,0,0,0.2)] h-12"><!-- Home (Active) -->
+<a class="flex flex-col items-center justify-center text-primary hover:scale-110 transition-transform tap-highlight-none w-10 h-10" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 1;">home</span>
+</a>
+<!-- Journal -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed hover:scale-110 transition-transform tap-highlight-none w-10 h-10" href="#">
+<span class="material-symbols-outlined">import_contacts</span>
+</a>
+
+<!-- Center QR FAB -->
+<div class="flex items-center justify-center">
+  <button class="bg-amber-owed rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform w-20 h-20 -mb-4">
+    <span class="material-symbols-outlined text-black text-2xl">qr_code_scanner</span>
+  </button>
+</div>
+
+<!-- People -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed hover:scale-110 transition-transform tap-highlight-none w-10 h-10" href="#">
+<span class="material-symbols-outlined">group</span>
+</a>
+<!-- Groups -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed hover:scale-110 transition-transform tap-highlight-none w-10 h-10" href="#">
+<span class="material-symbols-outlined">groups</span>
+</a></nav>
+<script>
+        // Micro-interactions for bento cards
+        document.querySelectorAll('.rounded-24xl').forEach(card => {
+            card.addEventListener('touchstart', () => {
+                card.style.transform = 'scale(0.97)';
+            });
+            card.addEventListener('touchend', () => {
+                card.style.transform = 'scale(1)';
+            });
+        });
+
+        // Simple scroll effect for top bar
+        window.addEventListener('scroll', () => {
+            const header = document.querySelector('header');
+            if (window.scrollY > 20) {
+                header.classList.add('bg-background/80', 'backdrop-blur-md');
+            } else {
+                header.classList.remove('bg-background/80', 'backdrop-blur-md');
+            }
+        });
+    </script>
+
+
+</body></html>
