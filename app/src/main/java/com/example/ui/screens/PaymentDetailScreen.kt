@@ -569,106 +569,96 @@ fun PaymentDetailScreen(
                                 }
                             }
 
-                            Column(
+                            val displaySec = if (isPlayingVoice || voiceProgressSec > 0) voiceProgressSec else totalVoiceDuration
+                            val dispMin = displaySec / 60
+                            val dispSec = displaySec % 60
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 10.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .padding(top = 6.dp)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
                                     .background(pillBg)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(contentColor)
-                                            .clickable {
-                                                if (isPlayingVoice) {
-                                                    try { mediaPlayer.pause() } catch (_: Exception) {}
-                                                    isPlayingVoice = false
-                                                } else {
-                                                    try {
-                                                        mediaPlayer.reset()
-                                                        mediaPlayer.setDataSource(audioPath)
-                                                        mediaPlayer.prepare()
-                                                        val actualDurSec = mediaPlayer.duration / 1000
-                                                        if (actualDurSec > 0) {
-                                                            totalVoiceDuration = actualDurSec
-                                                        }
-                                                        val seekSec = voiceProgressSec.coerceIn(0, totalVoiceDuration)
-                                                        mediaPlayer.seekTo(seekSec * 1000)
-                                                        mediaPlayer.setOnCompletionListener {
-                                                            isPlayingVoice = false
-                                                            voiceProgressSec = 0
-                                                        }
-                                                        mediaPlayer.setOnErrorListener { _, _, _ ->
-                                                            isPlayingVoice = false
-                                                            voiceProgressSec = 0
-                                                            viewModel.showToastMessage("Could not play voice note")
-                                                            true
-                                                        }
-                                                        mediaPlayer.start()
-                                                        isPlayingVoice = true
-                                                    } catch (_: Exception) {
-                                                        isPlayingVoice = false
-                                                        viewModel.showToastMessage("Could not play voice note")
-                                                    }
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlayingVoice) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                            contentDescription = if (isPlayingVoice) "Pause" else "Play",
-                                            tint = if (contentColor == PureBlack) cardBg else PureBlack,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-
-                                    Slider(
-                                        value = voiceProgressSec.toFloat(),
-                                        onValueChange = { newSec ->
-                                            voiceProgressSec = newSec.toInt()
-                                            try {
-                                                if (mediaPlayer.isPlaying) {
-                                                    mediaPlayer.seekTo(newSec.toInt() * 1000)
-                                                }
-                                            } catch (_: Exception) {}
-                                        },
-                                        valueRange = 0f..totalVoiceDuration.toFloat().coerceAtLeast(1f),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = contentColor,
-                                            activeTrackColor = contentColor,
-                                            inactiveTrackColor = contentColor.copy(alpha = 0.25f)
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(24.dp)
-                                    )
-                                }
-
-                                Row(
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp, start = 44.dp, end = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(contentColor)
+                                        .clickable {
+                                            if (isPlayingVoice) {
+                                                try { mediaPlayer.pause() } catch (_: Exception) {}
+                                                isPlayingVoice = false
+                                            } else {
+                                                try {
+                                                    mediaPlayer.reset()
+                                                    mediaPlayer.setDataSource(audioPath)
+                                                    mediaPlayer.prepare()
+                                                    val actualDurSec = mediaPlayer.duration / 1000
+                                                    if (actualDurSec > 0) {
+                                                        totalVoiceDuration = actualDurSec
+                                                    }
+                                                    val seekSec = voiceProgressSec.coerceIn(0, totalVoiceDuration)
+                                                    mediaPlayer.seekTo(seekSec * 1000)
+                                                    mediaPlayer.setOnCompletionListener {
+                                                        isPlayingVoice = false
+                                                        voiceProgressSec = 0
+                                                    }
+                                                    mediaPlayer.setOnErrorListener { _, _, _ ->
+                                                        isPlayingVoice = false
+                                                        voiceProgressSec = 0
+                                                        viewModel.showToastMessage("Could not play voice note")
+                                                        true
+                                                    }
+                                                    mediaPlayer.start()
+                                                    isPlayingVoice = true
+                                                } catch (_: Exception) {
+                                                    isPlayingVoice = false
+                                                    viewModel.showToastMessage("Could not play voice note")
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    val currMin = voiceProgressSec / 60
-                                    val currSec = voiceProgressSec % 60
-                                    val totMin = totalVoiceDuration / 60
-                                    val totSec = totalVoiceDuration % 60
-                                    Text(
-                                        text = "${currMin}:${currSec.toString().padStart(2, '0')} - ${totMin}:${totSec.toString().padStart(2, '0')}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = contentSubtle,
-                                        fontWeight = FontWeight.Bold
+                                    Icon(
+                                        imageVector = if (isPlayingVoice) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (isPlayingVoice) "Pause" else "Play",
+                                        tint = if (contentColor == PureBlack) cardBg else PureBlack,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
+
+                                Slider(
+                                    value = voiceProgressSec.toFloat(),
+                                    onValueChange = { newSec ->
+                                        voiceProgressSec = newSec.toInt()
+                                        try {
+                                            if (mediaPlayer.isPlaying) {
+                                                mediaPlayer.seekTo(newSec.toInt() * 1000)
+                                            }
+                                        } catch (_: Exception) {}
+                                    },
+                                    valueRange = 0f..totalVoiceDuration.toFloat().coerceAtLeast(1f),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = contentColor,
+                                        activeTrackColor = contentColor,
+                                        inactiveTrackColor = contentColor.copy(alpha = 0.25f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(20.dp)
+                                )
+
+                                Text(
+                                    text = "${dispMin}:${dispSec.toString().padStart(2, '0')}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = contentSubtle,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
                             }
                         }
                     }
@@ -853,14 +843,16 @@ fun PaymentDetailScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Settlement Status Action Card for Non-Split Transactions (Solid filled high-contrast pills)
+                // Full-bleed Bento Settlement Status Card (matching the "1x this month" blue bento card style)
                 if (tx.transactionType != "SPLIT") {
+                    val statusBg = if (tx.isSettled) GreenSettled else AmberOwed
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
-                            .background(SurfaceContainer)
-                            .padding(18.dp)
+                            .background(statusBg)
+                            .topographicTexture(Color.Black.copy(alpha = 0.08f))
+                            .padding(20.dp)
                             .testTag("detail_settlement_card")
                     ) {
                         if (tx.isSettled) {
@@ -870,64 +862,85 @@ fun PaymentDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(GreenSettled)
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(18.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(CircleShape)
+                                            .background(PureBlack.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = "Settled",
+                                            tint = PureBlack,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                     Text(
                                         text = "Settled",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleLarge,
                                         color = PureBlack,
-                                        fontWeight = FontWeight.Black
+                                        fontWeight = FontWeight.ExtraBold
                                     )
                                 }
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(AmberOwed)
+                                        .background(PureBlack.copy(alpha = 0.14f))
                                         .clickable { viewModel.toggleTransactionSettled(tx) }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Icon(Icons.Filled.Replay, contentDescription = "Reopen", tint = PureBlack, modifier = Modifier.size(15.dp))
+                                    Icon(
+                                        imageVector = Icons.Filled.Replay,
+                                        contentDescription = "Reopen",
+                                        tint = PureBlack,
+                                        modifier = Modifier.size(15.dp)
+                                    )
                                     Text(
                                         text = "Mark Pending",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = PureBlack,
-                                        fontWeight = FontWeight.Black
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         } else if (tx.isOwedToUser) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Text(
-                                        text = "${tx.payeeName} owes you ₹${df.format(tx.amount)}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = OnSurface,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                    )
                                     Box(
                                         modifier = Modifier
+                                            .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(AmberOwed)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .background(PureBlack.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Payments,
+                                            contentDescription = "Pending receivable",
+                                            tint = PureBlack,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column {
                                         Text(
                                             text = "Pending",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.titleLarge,
                                             color = PureBlack,
-                                            fontWeight = FontWeight.Black
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = "${tx.payeeName} owes you ₹${df.format(tx.amount)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = PureBlack.copy(alpha = 0.82f),
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -940,20 +953,20 @@ fun PaymentDetailScreen(
                                             .weight(1f)
                                             .height(44.dp)
                                             .clip(CircleShape)
-                                            .background(GreenSettled)
+                                            .background(PureBlack)
                                             .clickable { viewModel.toggleTransactionSettled(tx) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(17.dp))
-                                            Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(17.dp))
+                                            Text("Mark Settled", style = MaterialTheme.typography.labelMedium, color = SurfaceWhite, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(CircleShape)
-                                            .background(AmberOwed)
+                                            .background(PureBlack.copy(alpha = 0.14f))
                                             .clickable { viewModel.nudgePayeeDirect(context, tx.payeeName, tx.amount) },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -962,30 +975,37 @@ fun PaymentDetailScreen(
                                 }
                             }
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Text(
-                                        text = "You owe ${tx.payeeName} ₹${df.format(tx.amount)}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = OnSurface,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                    )
                                     Box(
                                         modifier = Modifier
+                                            .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(AmberOwed)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .background(PureBlack.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Payment,
+                                            contentDescription = "Pending payable",
+                                            tint = PureBlack,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column {
                                         Text(
                                             text = "Pending",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.titleLarge,
                                             color = PureBlack,
-                                            fontWeight = FontWeight.Black
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = "You owe ${tx.payeeName} ₹${df.format(tx.amount)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = PureBlack.copy(alpha = 0.82f),
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -998,13 +1018,13 @@ fun PaymentDetailScreen(
                                             .weight(1.15f)
                                             .height(44.dp)
                                             .clip(CircleShape)
-                                            .background(AmberOwed)
+                                            .background(PureBlack)
                                             .clickable { viewModel.payAndSettleTransaction(context, tx) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Filled.Payment, contentDescription = null, tint = PureBlack, modifier = Modifier.size(17.dp))
-                                            Text("Pay via UPI", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
+                                            Icon(Icons.Filled.Payment, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(17.dp))
+                                            Text("Pay via UPI", style = MaterialTheme.typography.labelMedium, color = SurfaceWhite, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                     Box(
@@ -1012,13 +1032,13 @@ fun PaymentDetailScreen(
                                             .weight(0.85f)
                                             .height(44.dp)
                                             .clip(CircleShape)
-                                            .background(GreenSettled)
+                                            .background(PureBlack.copy(alpha = 0.14f))
                                             .clickable { viewModel.toggleTransactionSettled(tx) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
-                                            Text("Mark Paid", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Black)
+                                            Text("Mark Paid", style = MaterialTheme.typography.labelMedium, color = PureBlack, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
