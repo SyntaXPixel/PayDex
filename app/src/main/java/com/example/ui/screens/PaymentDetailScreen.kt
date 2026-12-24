@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -542,11 +543,12 @@ fun PaymentDetailScreen(
                                 tx.voiceFilePath?.takeIf { File(it).exists() }
                                     ?: AudioRecorderHelper.getOrCreateSampleAudioFile(context)
                             }
-                            var totalVoiceDuration by remember(tx.voiceNoteDurationSec) {
-                                mutableIntStateOf(if (tx.voiceNoteDurationSec > 0) tx.voiceNoteDurationSec else 6)
+                            var totalVoiceDurationMs by remember(tx.voiceNoteDurationSec) {
+                                mutableIntStateOf((if (tx.voiceNoteDurationSec > 0) tx.voiceNoteDurationSec else 6) * 1000)
                             }
                             var isPlayingVoice by remember { mutableStateOf(false) }
-                            var voiceProgressSec by remember { mutableIntStateOf(0) }
+                            var isDraggingSlider by remember { mutableStateOf(false) }
+                            var voicePositionMs by remember { mutableIntStateOf(0) }
                             val mediaPlayer = remember { MediaPlayer() }
 
                             DisposableEffect(audioPath) {
@@ -558,18 +560,34 @@ fun PaymentDetailScreen(
                                 }
                             }
 
-                            LaunchedEffect(isPlayingVoice) {
-                                while (isPlayingVoice) {
+                            LaunchedEffect(isPlayingVoice, isDraggingSlider) {
+                                while (isPlayingVoice && !isDraggingSlider) {
                                     try {
                                         if (mediaPlayer.isPlaying) {
-                                            voiceProgressSec = (mediaPlayer.currentPosition / 1000).coerceAtMost(totalVoiceDuration)
+                                            voicePositionMs = mediaPlayer.currentPosition.coerceIn(0, totalVoiceDurationMs)
                                         }
                                     } catch (_: Exception) {}
-                                    delay(200L)
+                                    delay(32L)
                                 }
                             }
 
-                            val displaySec = if (isPlayingVoice || voiceProgressSec > 0) voiceProgressSec else totalVoiceDuration
+                            val animatedPositionMs by animateFloatAsState(
+                                targetValue = voicePositionMs.toFloat(),
+                                animationSpec = tween(durationMillis = 60, easing = LinearEasing),
+                                label = "voice_progress_ms"
+                            )
+                            val sliderValue = if (isDraggingSlider || !isPlayingVoice) {
+                                voicePositionMs.toFloat()
+                            } else {
+                                animatedPositionMs
+                            }
+
+                            val displayMs = if (isPlayingVoice || isDraggingSlider || voicePositionMs > 0) {
+                                voicePositionMs
+                            } else {
+                                totalVoiceDurationMs
+                            }
+                            val displaySec = (displayMs / 1000).coerceAtLeast(0)
                             val dispMin = displaySec / 60
                             val dispSec = displaySec % 60
                             Row(
@@ -590,26 +608,29 @@ fun PaymentDetailScreen(
                                         .background(contentColor)
                                         .clickable {
                                             if (isPlayingVoice) {
-                                                try { mediaPlayer.pause() } catch (_: Exception) {}
+                                                try {
+                                                    voicePositionMs = mediaPlayer.currentPosition.coerceIn(0, totalVoiceDurationMs)
+                                                    mediaPlayer.pause()
+                                                } catch (_: Exception) {}
                                                 isPlayingVoice = false
                                             } else {
                                                 try {
                                                     mediaPlayer.reset()
                                                     mediaPlayer.setDataSource(audioPath)
                                                     mediaPlayer.prepare()
-                                                    val actualDurSec = mediaPlayer.duration / 1000
-                                                    if (actualDurSec > 0) {
-                                                        totalVoiceDuration = actualDurSec
+                                                    val actualDurMs = mediaPlayer.duration
+                                                    if (actualDurMs > 0) {
+                                                        totalVoiceDurationMs = actualDurMs
                                                     }
-                                                    val seekSec = voiceProgressSec.coerceIn(0, totalVoiceDuration)
-                                                    mediaPlayer.seekTo(seekSec * 1000)
+                                                    val seekMs = voicePositionMs.coerceIn(0, totalVoiceDurationMs)
+                                                    mediaPlayer.seekTo(seekMs)
                                                     mediaPlayer.setOnCompletionListener {
                                                         isPlayingVoice = false
-                                                        voiceProgressSec = 0
+                                                        voicePositionMs = 0
                                                     }
                                                     mediaPlayer.setOnErrorListener { _, _, _ ->
                                                         isPlayingVoice = false
-                                                        voiceProgressSec = 0
+                                                        voicePositionMs = 0
                                                         viewModel.showToastMessage("Could not play voice note")
                                                         true
                                                     }
@@ -632,16 +653,21 @@ fun PaymentDetailScreen(
                                 }
 
                                 Slider(
-                                    value = voiceProgressSec.toFloat(),
-                                    onValueChange = { newSec ->
-                                        voiceProgressSec = newSec.toInt()
+                                    value = sliderValue.coerceIn(0f, totalVoiceDurationMs.toFloat().coerceAtLeast(1f)),
+                                    onValueChange = { newMs ->
+                                        isDraggingSlider = true
+                                        voicePositionMs = newMs.toInt().coerceIn(0, totalVoiceDurationMs)
+                                    },
+                                    onValueChangeFinished = {
+                                        val targetMs = voicePositionMs.coerceIn(0, totalVoiceDurationMs)
                                         try {
                                             if (mediaPlayer.isPlaying) {
-                                                mediaPlayer.seekTo(newSec.toInt() * 1000)
+                                                mediaPlayer.seekTo(targetMs)
                                             }
                                         } catch (_: Exception) {}
+                                        isDraggingSlider = false
                                     },
-                                    valueRange = 0f..totalVoiceDuration.toFloat().coerceAtLeast(1f),
+                                    valueRange = 0f..totalVoiceDurationMs.toFloat().coerceAtLeast(1f),
                                     colors = SliderDefaults.colors(
                                         thumbColor = contentColor,
                                         activeTrackColor = contentColor,
