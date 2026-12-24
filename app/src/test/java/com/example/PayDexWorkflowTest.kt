@@ -380,4 +380,47 @@ class PayDexWorkflowTest {
 
         jobs.forEach { it.cancel() }
     }
+
+    @Test
+    fun appSettingsAmoledCsvExportAndClearAllDataWork() = runTest(testDispatcher) {
+        val jobs = listOf(
+            launch { viewModel.allTransactions.collect {} },
+            launch { viewModel.customContacts.collect {} }
+        )
+
+        assertFalse(viewModel.appSettings.value.amoledMode)
+        viewModel.updateAmoledMode(true)
+        viewModel.updateAmoledMinimalOutlines(true)
+        viewModel.updateAutoLearnQrNames(false)
+        viewModel.updateHapticsEnabled(false)
+
+        val reloaded = repo.loadAppSettings()
+        assertTrue(reloaded.amoledMode)
+        assertTrue(reloaded.amoledMinimalOutlines)
+        assertFalse(reloaded.autoLearnQrNames)
+        assertFalse(reloaded.hapticsEnabled)
+
+        repo.insertTransaction(
+            TransactionEntity(
+                title = "Coffee",
+                payeeName = "Coffee Shop",
+                payeeUpiId = "coffee@upi",
+                amount = 120.0,
+                timestamp = 1700000000000L,
+                location = "Pune",
+                latitude = 18.52,
+                longitude = 73.85
+            )
+        )
+        awaitUntil { viewModel.allTransactions.value.size == 1 }
+        val csv = repo.buildTransactionsCsv(viewModel.allTransactions.value)
+        assertTrue(csv.contains("Coffee Shop"))
+        assertTrue(csv.contains("18.52"))
+
+        viewModel.clearAllData()
+        awaitUntil { viewModel.allTransactions.value.isEmpty() }
+        assertTrue(viewModel.customContacts.value.isEmpty())
+
+        jobs.forEach { it.cancel() }
+    }
 }

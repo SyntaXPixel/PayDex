@@ -62,12 +62,16 @@ import com.example.ui.screens.RecordCashScreen
 import com.example.ui.screens.ScannerScreen
 import com.example.ui.screens.SelectGroupScreen
 import com.example.ui.screens.SelectIndividualsScreen
+import com.example.ui.screens.SettingsSheet
 import com.example.ui.screens.SplitBreakdownScreen
 import com.example.ui.screens.SplitPaymentScreen
 import com.example.ui.screens.SplitSelectModal
 import com.example.ui.screens.SwitchPayeeSheet
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.PureBlack
+import com.example.ui.theme.amoledBorder
+import com.example.ui.theme.amoledCanvas
+import com.example.ui.theme.amoledSurface
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
 
@@ -83,16 +87,21 @@ class MainActivity : ComponentActivity() {
         val repository = PayDexRepository(db.transactionDao(), applicationContext)
 
         setContent {
-            MyApplicationTheme {
-                val viewModel: PayDexViewModel = viewModel(
-                    factory = object : ViewModelProvider.Factory {
-                        @Suppress("UNCHECKED_CAST")
-                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return PayDexViewModel(repository) as T
-                        }
+            val viewModel: PayDexViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return PayDexViewModel(repository) as T
                     }
-                )
+                }
+            )
+            val settings by viewModel.appSettings.collectAsStateWithLifecycle()
 
+            MyApplicationTheme(
+                amoledMode = settings.amoledMode,
+                amoledMinimalOutlines = settings.amoledMinimalOutlines,
+                hapticsEnabled = settings.hapticsEnabled
+            ) {
                 PayDexApp(viewModel = viewModel)
             }
         }
@@ -107,15 +116,23 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     val showAddIndividualSheet by viewModel.showAddIndividualSheet.collectAsStateWithLifecycle()
     val showCreateGroupSheet by viewModel.showCreateGroupSheet.collectAsStateWithLifecycle()
     val showProfileSheet by viewModel.showProfileSheet.collectAsStateWithLifecycle()
+    val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
     val showNotificationsSheet by viewModel.showNotificationsSheet.collectAsStateWithLifecycle()
     val showSwitchPayeeSheet by viewModel.showSwitchPayeeSheet.collectAsStateWithLifecycle()
     val showReceiptViewerModal by viewModel.showReceiptViewerModal.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val rootTabs = remember {
-        setOf(ScreenState.HOME, ScreenState.JOURNAL, ScreenState.PEOPLE, ScreenState.GROUPS)
+    val rootTabOrder = remember {
+        mapOf(
+            ScreenState.HOME to 0,
+            ScreenState.JOURNAL to 1,
+            ScreenState.PEOPLE to 2,
+            ScreenState.GROUPS to 3
+        )
     }
+    val rootTabs = rootTabOrder.keys
+    val canvasColor = amoledCanvas()
 
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { msg ->
@@ -125,7 +142,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     }
 
     // Predictive back / custom navigation backstack handler
-    BackHandler(enabled = currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal) {
+    BackHandler(enabled = currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal) {
         viewModel.navigateBack()
     }
 
@@ -147,7 +164,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                 Snackbar(
                     snackbarData = data,
                     shape = RoundedCornerShape(16.dp),
-                    containerColor = com.example.ui.theme.SurfaceContainerHighest,
+                    containerColor = amoledSurface(com.example.ui.theme.SurfaceContainerHighest),
                     contentColor = com.example.ui.theme.OnSurface,
                     actionColor = com.example.ui.theme.PrimaryPurpleLight
                 )
@@ -155,13 +172,13 @@ fun PayDexApp(viewModel: PayDexViewModel) {
         },
         modifier = Modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(canvasColor)
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(PureBlack)
+                .background(canvasColor)
         ) {
             AnimatedContent(
                 targetState = currentScreen,
@@ -170,9 +187,15 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                     val isReturningHome = targetState == ScreenState.HOME && initialState !in rootTabs
                     when {
                         isTabSwitch -> {
-                            (fadeIn(tween(220, easing = PayDexMotion.EmphasizedDecel)) +
-                                scaleIn(initialScale = 0.985f, animationSpec = tween(220, easing = PayDexMotion.EmphasizedDecel))) togetherWith
-                                fadeOut(tween(140, easing = PayDexMotion.AccelerateExit))
+                            val fromIdx = rootTabOrder[initialState] ?: 0
+                            val toIdx = rootTabOrder[targetState] ?: 0
+                            val dir = if (toIdx >= fromIdx) 1 else -1
+                            (slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { dir * it / 4 } +
+                                fadeIn(tween(220, easing = PayDexMotion.EmphasizedDecel)) +
+                                scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = PayDexMotion.EmphasizedDecel))) togetherWith
+                                (slideOutHorizontally(tween(200, easing = PayDexMotion.AccelerateExit)) { -dir * it / 5 } +
+                                    fadeOut(tween(140, easing = PayDexMotion.AccelerateExit)) +
+                                    scaleOut(targetScale = 0.96f, animationSpec = tween(180)))
                         }
                         isReturningHome || targetState in rootTabs -> {
                             (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
@@ -238,6 +261,10 @@ fun PayDexApp(viewModel: PayDexViewModel) {
 
             if (showProfileSheet) {
                 ProfileSettingsSheet(viewModel = viewModel)
+            }
+
+            if (showSettingsSheet) {
+                SettingsSheet(viewModel = viewModel)
             }
 
             if (showNotificationsSheet) {

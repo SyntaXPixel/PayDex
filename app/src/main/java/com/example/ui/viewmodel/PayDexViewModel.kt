@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.model.AppSettings
 import com.example.data.model.ContactEntity
 import com.example.data.model.ContactItem
 import com.example.data.model.GroupEntity
@@ -131,9 +132,12 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     private val _activeBentoLedgerType = MutableStateFlow(BentoLedgerType.OWED_TO_YOU)
     val activeBentoLedgerType: StateFlow<BentoLedgerType> = _activeBentoLedgerType.asStateFlow()
 
-    // User Profile & Custom Payment Apps
+    // User Profile, App Settings & Custom Payment Apps
     private val _userProfile = MutableStateFlow(repository.loadUserProfile())
     val userProfile: StateFlow<UserProfile> = _userProfile.asStateFlow()
+
+    private val _appSettings = MutableStateFlow(repository.loadAppSettings())
+    val appSettings: StateFlow<AppSettings> = _appSettings.asStateFlow()
 
     private val _customPaymentApps = MutableStateFlow(repository.loadCustomPaymentApps())
     val customPaymentApps: StateFlow<List<String>> = _customPaymentApps.asStateFlow()
@@ -174,6 +178,9 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     private val _showProfileSheet = MutableStateFlow(false)
     val showProfileSheet: StateFlow<Boolean> = _showProfileSheet.asStateFlow()
+
+    private val _showSettingsSheet = MutableStateFlow(false)
+    val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
 
     private val _showNotificationsSheet = MutableStateFlow(false)
     val showNotificationsSheet: StateFlow<Boolean> = _showNotificationsSheet.asStateFlow()
@@ -513,6 +520,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _showSwitchPayeeSheet.value = false
             return true
         }
+        if (_showSettingsSheet.value) {
+            _showSettingsSheet.value = false
+            return true
+        }
         if (_showProfileSheet.value) {
             _showProfileSheet.value = false
             return true
@@ -584,6 +595,68 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     fun openProfileSheet() { _showProfileSheet.value = true }
     fun closeProfileSheet() { _showProfileSheet.value = false }
+
+    fun openSettingsSheet() { _showSettingsSheet.value = true }
+    fun closeSettingsSheet() { _showSettingsSheet.value = false }
+
+    fun updateAmoledMode(enabled: Boolean) {
+        val updated = _appSettings.value.copy(amoledMode = enabled)
+        _appSettings.value = updated
+        repository.saveAppSettings(updated)
+    }
+
+    fun updateAmoledMinimalOutlines(enabled: Boolean) {
+        val updated = _appSettings.value.copy(amoledMinimalOutlines = enabled)
+        _appSettings.value = updated
+        repository.saveAppSettings(updated)
+    }
+
+    fun updateAutoLearnQrNames(enabled: Boolean) {
+        val updated = _appSettings.value.copy(autoLearnQrNames = enabled)
+        _appSettings.value = updated
+        repository.saveAppSettings(updated)
+    }
+
+    fun updateHapticsEnabled(enabled: Boolean) {
+        val updated = _appSettings.value.copy(hapticsEnabled = enabled)
+        _appSettings.value = updated
+        repository.saveAppSettings(updated)
+    }
+
+    fun exportCsv(context: Context) {
+        val list = allTransactions.value
+        if (list.isEmpty()) {
+            _snackbarMessage.value = "No entries to export"
+            return
+        }
+        val csv = repository.buildTransactionsCsv(list)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_SUBJECT, "PayDex Export")
+            putExtra(Intent.EXTRA_TEXT, csv)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(Intent.createChooser(shareIntent, "Export CSV"))
+        } catch (_: Exception) {
+            _snackbarMessage.value = "Could not share export"
+        }
+    }
+
+    fun clearAllData() {
+        viewModelScope.launch {
+            repository.clearAllData()
+            _selectedTransactionId.value = null
+            _selectedContactId.value = null
+            _selectedGroupId.value = null
+            _editingTransactionId.value = null
+            _showSettingsSheet.value = false
+            _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+            _snackbarMessage.value = "All data cleared"
+            _currentScreen.value = ScreenState.HOME
+            _screenBackStack.clear()
+        }
+    }
 
     fun openNotificationsSheet() { _showNotificationsSheet.value = true }
     fun closeNotificationsSheet() { _showNotificationsSheet.value = false }
@@ -849,15 +922,16 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     ) {
         val cleanUpi = upiId.trim()
         val qrHasRealName = !com.example.util.UpiQrParser.isGenericPayeeName(payeeName)
-        val matchedContact = customContacts.value.find {
+        val autoLearn = _appSettings.value.autoLearnQrNames
+        val matchedContact = if (autoLearn) customContacts.value.find {
             it.upiId.equals(cleanUpi, ignoreCase = true)
-        }
-        val learnedTxName = allTransactions.value
+        } else null
+        val learnedTxName = if (autoLearn) allTransactions.value
             .sortedByDescending { it.timestamp }
             .firstOrNull { tx ->
                 tx.payeeUpiId.equals(cleanUpi, ignoreCase = true) &&
                     !com.example.util.UpiQrParser.isGenericPayeeName(tx.payeeName)
-            }?.payeeName?.trim()
+            }?.payeeName?.trim() else null
         val cleanDeviceContact = deviceContactName?.trim()?.takeIf { it.isNotBlank() }
 
         val (resolvedName, learnedLabel) = when {

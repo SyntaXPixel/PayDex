@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Search
@@ -84,6 +85,9 @@ import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.amoledCanvas
+import com.example.ui.theme.amoledSurface
+import com.example.ui.theme.LocalAmoledMode
 import com.example.ui.theme.getJournalCardColor
 import com.example.ui.viewmodel.JournalFilter
 import com.example.ui.viewmodel.PayDexViewModel
@@ -126,7 +130,7 @@ fun JournalScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(amoledCanvas())
     ) {
         Column(
             modifier = Modifier
@@ -155,13 +159,32 @@ fun JournalScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val amoled = LocalAmoledMode.current
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(SurfaceContainer)
+                            .background(amoledSurface(SurfaceContainer))
+                            .then(if (amoled) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
+                            .bentoClickable(scaleDown = 0.92f) { viewModel.openSettingsSheet() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Settings",
+                            tint = OnSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(amoledSurface(SurfaceContainer))
+                            .then(if (amoled) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.7f), CircleShape) else Modifier)
                             .bentoClickable(scaleDown = 0.92f) { viewModel.openNotificationsSheet() },
                         contentAlignment = Alignment.Center
                     ) {

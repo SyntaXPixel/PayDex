@@ -107,3 +107,10 @@ data class UserProfile(
     val defaultApp: String = "GPay",
     val avatarUrl: String? = null
 )
+
+data class AppSettings(
+    val amoledMode: Boolean = false,
+    val amoledMinimalOutlines: Boolean = false,
+    val autoLearnQrNames: Boolean = true,
+    val hapticsEnabled: Boolean = true
+)

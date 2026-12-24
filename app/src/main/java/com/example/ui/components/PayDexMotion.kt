@@ -151,6 +151,7 @@ fun Modifier.bentoClickable(
     onClick: () -> Unit
 ): Modifier = composed {
     val haptics = LocalHapticFeedback.current
+    val hapticsAllowed = com.example.ui.theme.LocalHapticsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale = remember { Animatable(1f) }
@@ -172,7 +173,7 @@ fun Modifier.bentoClickable(
             interactionSource = interactionSource,
             indication = null,
             onClick = {
-                if (haptic) {
+                if (haptic && hapticsAllowed) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 onClick()

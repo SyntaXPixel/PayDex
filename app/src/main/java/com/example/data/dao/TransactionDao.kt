@@ -94,4 +94,16 @@ interface TransactionDao {
 
     @Query("DELETE FROM groups WHERE id = :groupId")
     suspend fun deleteGroupById(groupId: String)
+
+    @Query("DELETE FROM transactions")
+    suspend fun clearAllTransactions()
+
+    @Query("DELETE FROM split_shares")
+    suspend fun clearAllSplitShares()
+
+    @Query("DELETE FROM contacts")
+    suspend fun clearAllContacts()
+
+    @Query("DELETE FROM groups")
+    suspend fun clearAllGroups()
 }

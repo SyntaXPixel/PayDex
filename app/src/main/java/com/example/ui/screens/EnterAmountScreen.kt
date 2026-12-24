@@ -112,6 +112,11 @@ import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TrueBlack
+import com.example.ui.theme.LocalAmoledMode
+import com.example.ui.theme.amoledBorder
+import com.example.ui.theme.amoledCanvas
+import com.example.ui.theme.amoledSurface
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.util.SpeechToTextController
 
@@ -261,10 +266,12 @@ fun EnterAmountScreen(
         }
     }
 
+    val amoled = LocalAmoledMode.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(amoledCanvas())
     ) {
         Column(
             modifier = Modifier
@@ -311,14 +318,15 @@ fun EnterAmountScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Receiver Info Header Card (Amber Bento Card - Clickable to Switch Payee!)
+            // Receiver Info Header Card (Amber Bento Card - AMOLED: pure black + amber outline)
+            val payeeInk = if (amoled) AmberOwed else PureBlack
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggeredEntrance(0)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(AmberOwed)
-                    .topographicTexture(Color.Black.copy(alpha = 0.08f))
+                    .background(amoledSurface(AmberOwed))
+                    .then(if (amoled) Modifier.border(1.5.dp, AmberOwed, RoundedCornerShape(24.dp)) else Modifier.topographicTexture(Color.Black.copy(alpha = 0.08f)))
                     .bentoClickable(scaleDown = 0.97f) { viewModel.openSwitchPayeeSheet() }
                     .padding(20.dp)
                     .testTag("payee_header_card")
@@ -336,7 +344,7 @@ fun EnterAmountScreen(
                         Text(
                             text = draft.payeeName.ifBlank { "Payee" },
                             style = MaterialTheme.typography.headlineLarge,
-                            color = PureBlack,
+                            color = if (amoled) SurfaceWhite else PureBlack,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -344,7 +352,7 @@ fun EnterAmountScreen(
                         Text(
                             text = draft.payeeUpiId.ifBlank { "UPI ID" },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = PureBlack.copy(alpha = 0.85f),
+                            color = payeeInk.copy(alpha = 0.85f),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -354,7 +362,8 @@ fun EnterAmountScreen(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(PureBlack.copy(alpha = 0.14f))
+                            .background(if (amoled) TrueBlack else PureBlack.copy(alpha = 0.14f))
+                            .then(if (amoled) Modifier.border(1.dp, AmberOwed, CircleShape) else Modifier)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -362,13 +371,13 @@ fun EnterAmountScreen(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = "Change Payee",
-                            tint = PureBlack,
+                            tint = payeeInk,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Switch",
                             style = MaterialTheme.typography.labelSmall,
-                            color = PureBlack,
+                            color = payeeInk,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -879,11 +888,12 @@ fun EnterAmountScreen(
         }
 
         // Sticky Bottom Pay CTA Button
+        val payInk = if (amoled) GreenSettled else PureBlack
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(PureBlack.copy(alpha = 0.95f))
+                .background(amoledCanvas())
                 .padding(20.dp)
                 .navigationBarsPadding()
         ) {
@@ -892,7 +902,8 @@ fun EnterAmountScreen(
                     .fillMaxWidth()
                     .height(64.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(GreenSettled)
+                    .background(amoledSurface(GreenSettled))
+                    .then(if (amoled) Modifier.border(1.5.dp, GreenSettled, RoundedCornerShape(24.dp)) else Modifier)
                     .bentoClickable(scaleDown = 0.96f) {
                         if (draft.isRecordingVoice) {
                             viewModel.stopRecordingVoiceNote(context)
@@ -907,13 +918,13 @@ fun EnterAmountScreen(
                 Text(
                     text = if (draft.selectedApp == "Cash") "Save" else "Pay · ${draft.selectedApp}",
                     style = MaterialTheme.typography.headlineMedium.copy(fontSize = 21.sp),
-                    color = PureBlack,
+                    color = payInk,
                     fontWeight = FontWeight.Black
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = "Proceed to Pay",
-                    tint = PureBlack,
+                    tint = payInk,
                     modifier = Modifier.size(28.dp)
                 )
             }

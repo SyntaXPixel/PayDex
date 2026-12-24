@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.data.dao.TransactionDao
+import com.example.data.model.AppSettings
 import com.example.data.model.ContactEntity
 import com.example.data.model.ContactItem
 import com.example.data.model.GroupEntity
@@ -86,5 +87,57 @@ class PayDexRepository(
 
     fun saveCustomPaymentApps(apps: List<String>) {
         prefs?.edit()?.putString("custom_apps", apps.joinToString(","))?.apply()
+    }
+
+    fun loadAppSettings(): AppSettings {
+        val p = prefs ?: return AppSettings()
+        return AppSettings(
+            amoledMode = p.getBoolean("amoled_mode", false),
+            amoledMinimalOutlines = p.getBoolean("amoled_minimal_outlines", false),
+            autoLearnQrNames = p.getBoolean("auto_learn_qr_names", true),
+            hapticsEnabled = p.getBoolean("haptics_enabled", true)
+        )
+    }
+
+    fun saveAppSettings(settings: AppSettings) {
+        prefs?.edit()
+            ?.putBoolean("amoled_mode", settings.amoledMode)
+            ?.putBoolean("amoled_minimal_outlines", settings.amoledMinimalOutlines)
+            ?.putBoolean("auto_learn_qr_names", settings.autoLearnQrNames)
+            ?.putBoolean("haptics_enabled", settings.hapticsEnabled)
+            ?.apply()
+    }
+
+    suspend fun clearAllData() {
+        dao.clearAllSplitShares()
+        dao.clearAllTransactions()
+        dao.clearAllGroups()
+        dao.clearAllContacts()
+    }
+
+    fun buildTransactionsCsv(transactions: List<TransactionEntity>): String {
+        fun esc(s: String): String = "\"${s.replace("\"", "\"\"")}\""
+        val sb = StringBuilder("id,timestamp,payeeName,payeeUpiId,amount,paymentApp,category,type,owedToUser,settled,location,latitude,longitude,note\n")
+        transactions.forEach { tx ->
+            sb.append(
+                listOf(
+                    tx.id.toString(),
+                    tx.timestamp.toString(),
+                    esc(tx.payeeName),
+                    esc(tx.payeeUpiId),
+                    tx.amount.toString(),
+                    esc(tx.paymentApp),
+                    esc(tx.category),
+                    esc(tx.transactionType),
+                    tx.isOwedToUser.toString(),
+                    tx.isSettled.toString(),
+                    esc(tx.location),
+                    tx.latitude?.toString().orEmpty(),
+                    tx.longitude?.toString().orEmpty(),
+                    esc(tx.note)
+                ).joinToString(",")
+            ).append('\n')
+        }
+        return sb.toString()
     }
 }
