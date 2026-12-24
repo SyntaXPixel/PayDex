@@ -17,11 +17,17 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun getAllTransactions(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
+    suspend fun getAllTransactionsOnce(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     fun getTransactionById(id: Long): Flow<TransactionEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactions(transactions: List<TransactionEntity>)
 
     @Update
     suspend fun updateTransaction(transaction: TransactionEntity)
@@ -63,9 +69,15 @@ interface TransactionDao {
     @Query("SELECT * FROM split_shares")
     fun getAllSplitShares(): Flow<List<SplitShareEntity>>
 
+    @Query("SELECT * FROM split_shares")
+    suspend fun getAllSplitSharesOnce(): List<SplitShareEntity>
+
     // Contacts
     @Query("SELECT * FROM contacts ORDER BY name ASC")
     fun getAllContacts(): Flow<List<ContactEntity>>
+
+    @Query("SELECT * FROM contacts ORDER BY name ASC")
+    suspend fun getAllContactsOnce(): List<ContactEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertContact(contact: ContactEntity)
@@ -82,6 +94,9 @@ interface TransactionDao {
     // Groups
     @Query("SELECT * FROM groups ORDER BY createdAt ASC")
     fun getAllGroups(): Flow<List<GroupEntity>>
+
+    @Query("SELECT * FROM groups ORDER BY createdAt ASC")
+    suspend fun getAllGroupsOnce(): List<GroupEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroup(group: GroupEntity)

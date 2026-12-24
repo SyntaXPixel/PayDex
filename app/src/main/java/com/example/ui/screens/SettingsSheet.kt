@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -33,17 +35,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
@@ -77,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.PayDexMotion
+import com.example.ui.components.PaymentAppsSheet
 import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.ErrorColor
 import com.example.ui.theme.GreenSettled
@@ -106,10 +114,28 @@ fun SettingsSheet(
     val context = LocalContext.current
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
+    val customApps by viewModel.customPaymentApps.collectAsStateWithLifecycle()
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     val amoled = LocalAmoledMode.current
     val outlineOnly = LocalOutlineMode.current
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showAllAppsSheet by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                if (!json.isNullOrBlank()) viewModel.importBackupJson(json)
+                else viewModel.showToastMessage("Empty backup file")
+            } catch (_: Exception) {
+                viewModel.showToastMessage("Could not read backup")
+            }
+        }
+    }
 
     fun hasPerm(perm: String) =
         ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
@@ -182,6 +208,79 @@ fun SettingsSheet(
                 }
             }
 
+            // 0. Offline Account Card
+            SettingsSectionCard(title = "ACCOUNT", accent = SecondaryBlue) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (outlineOnly) TrueBlack else SecondaryBlue.copy(alpha = 0.2f))
+                                .then(if (outlineOnly) Modifier.border(1.dp, SecondaryBlue, CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (activeAccount != null) Icons.Filled.CloudOff else Icons.Filled.Person,
+                                contentDescription = "Account",
+                                tint = SecondaryBlue,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = activeAccount?.displayName ?: profile.name.ifBlank { "Guest" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = activeAccount?.let { "${it.identifier} • Saved offline" } ?: "Sign in to save & restore offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OnSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            if (activeAccount != null) showLogoutConfirm = true
+                            else viewModel.openSetup(startAtLogin = true)
+                        },
+                        shape = CircleShape,
+                        color = if (outlineOnly) TrueBlack else (if (activeAccount != null) AmberOwed else SecondaryBlue).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, (if (activeAccount != null) AmberOwed else SecondaryBlue).copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (activeAccount != null) Icons.AutoMirrored.Filled.Logout else Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = if (activeAccount != null) AmberOwed else SecondaryBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (activeAccount != null) "Switch" else "Sign in",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (activeAccount != null) AmberOwed else SecondaryBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // 1. Display: Pure Black + Outline Mode (simple on/off!)
             SettingsSectionCard(title = "DISPLAY", accent = PrimaryPurple) {
                 SettingsToggleRow(
@@ -241,8 +340,33 @@ fun SettingsSheet(
                 )
             }
 
-            // 3. Default Payment App (Real Installed UPI Apps + Real Icons)
-            SettingsSectionCard(title = "DEFAULT APP", accent = GreenSettled) {
+            // 3. Default Payment App (Real Installed UPI Apps + Real Icons + Count)
+            SettingsSectionCard(title = "DEFAULT APP (${installedApps.size})", accent = GreenSettled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${installedApps.size} apps detected",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnSurfaceVariant
+                    )
+                    Surface(
+                        onClick = { showAllAppsSheet = true },
+                        shape = CircleShape,
+                        color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, PrimaryPurple.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = "View all",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryPurple,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -335,8 +459,53 @@ fun SettingsSheet(
                 }
             }
 
-            // 5. Data Management
-            SettingsSectionCard(title = "DATA", accent = GreenSettled) {
+            // 5. Data Management & Offline Backup
+            SettingsSectionCard(title = "DATA & BACKUP", accent = GreenSettled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = { viewModel.exportBackupJson(context) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (outlineOnly) TrueBlack else SecondaryBlue.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, SecondaryBlue.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = "Backup JSON", tint = SecondaryBlue, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Backup", style = MaterialTheme.typography.labelLarge, color = SecondaryBlue, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Surface(
+                        onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "text/*")) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, PrimaryPurple.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.FileUpload, contentDescription = "Restore JSON", tint = PrimaryPurple, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Restore", style = MaterialTheme.typography.labelLarge, color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -381,6 +550,44 @@ fun SettingsSheet(
                 }
             }
         }
+    }
+
+    if (showAllAppsSheet) {
+        PaymentAppsSheet(
+            apps = installedApps,
+            customApps = customApps,
+            selectedApp = profile.defaultApp,
+            onSelectApp = { name, _ -> viewModel.updateUserProfile(profile.name, profile.upiId, name) },
+            onDismiss = { showAllAppsSheet = false }
+        )
+    }
+
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            containerColor = if (amoled) TrueBlack else SurfaceContainer,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Save & sign out?", color = OnSurface, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Your entries, splits, contacts, and settings stay saved offline for ${activeAccount?.displayName ?: "this account"}. Sign back in anytime to restore them.",
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLogoutConfirm = false
+                    viewModel.logoutAndSaveOffline()
+                }) {
+                    Text("Sign out", color = AmberOwed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text("Cancel", color = OnSurfaceVariant)
+                }
+            }
+        )
     }
 
     if (showClearConfirm) {

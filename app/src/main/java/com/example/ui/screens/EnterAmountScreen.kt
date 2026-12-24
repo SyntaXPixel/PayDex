@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.ui.components.PayDexMotion
+import com.example.ui.components.PaymentAppsSheet
 import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.PulsingDot
 import com.example.ui.components.bentoClickable
@@ -133,6 +136,7 @@ fun EnterAmountScreen(
     val installedUpiApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
 
     var showAddAppDialog by remember { mutableStateOf(false) }
+    var showAllAppsSheet by remember { mutableStateOf(false) }
     var showPhotoSourceSheet by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var customAppName by remember { mutableStateOf("") }
@@ -793,13 +797,35 @@ fun EnterAmountScreen(
             Spacer(modifier = Modifier.height(26.dp))
 
             // Select Payment App Carousel
-            Text(
-                text = "App",
-                style = MaterialTheme.typography.labelLarge,
-                color = OnSurfaceVariant,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "App",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = OnSurfaceVariant,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                Surface(
+                    onClick = { showAllAppsSheet = true },
+                    shape = CircleShape,
+                    color = SurfaceContainerHigh,
+                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = "${installedUpiApps.size} apps • All",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PrimaryPurple,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -927,6 +953,21 @@ fun EnterAmountScreen(
                 onPickPhotos = {
                     photoPickerLauncher.launch("image/*")
                 }
+            )
+        }
+
+        if (showAllAppsSheet) {
+            PaymentAppsSheet(
+                apps = installedUpiApps,
+                customApps = customApps,
+                selectedApp = draft.selectedApp,
+                selectedAppPackage = draft.selectedAppPackage,
+                onSelectApp = { name, pkg -> viewModel.selectPaymentApp(name, pkg) },
+                onAddCustomApp = {
+                    customAppName = ""
+                    showAddAppDialog = true
+                },
+                onDismiss = { showAllAppsSheet = false }
             )
         }
 

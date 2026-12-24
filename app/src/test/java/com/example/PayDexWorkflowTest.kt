@@ -430,4 +430,96 @@ class PayDexWorkflowTest {
 
         jobs.forEach { it.cancel() }
     }
+
+    @Test
+    fun offlineAccountCreateLogoutAndSignInRestoresAllData() = runTest(testDispatcher) {
+        val jobs = listOf(
+            launch { viewModel.allTransactions.collect {} },
+            launch { viewModel.allSplitShares.collect {} },
+            launch { viewModel.customContacts.collect {} },
+            launch { viewModel.customGroups.collect {} }
+        )
+
+        context.getSharedPreferences("paydex_accounts", Context.MODE_PRIVATE).edit().clear().commit()
+        viewModel.refreshSavedAccounts()
+
+        var createErr: String? = null
+        viewModel.createAccountAndCompleteSetup(
+            name = "Aarav",
+            identifier = "aarav@mail.com",
+            upiId = "aarav@okaxis",
+            defaultApp = "Slice",
+            pin = "1234",
+            amoledMode = true,
+            onError = { createErr = it }
+        )
+        assertNull(createErr)
+        assertEquals("aarav@mail.com", viewModel.activeAccount.value?.identifier)
+        assertTrue(viewModel.appSettings.value.amoledMode)
+        assertEquals("Slice", viewModel.userProfile.value.defaultApp)
+
+        // Add real data: contact, group, custom app, transaction
+        viewModel.addOrUpdateContact("Maya", "maya@upi", "", "#2B9BE8")
+        awaitUntil { viewModel.customContacts.value.size == 1 }
+        val mayaId = viewModel.customContacts.value.first().id
+        viewModel.createGroup("Flatmates", "#6DD400", listOf(mayaId))
+        viewModel.addCustomPaymentApp("MyBank")
+        viewModel.saveCashTransaction(
+            amount = 450.0,
+            payeeName = "Dinner",
+            category = "Food & Drink",
+            note = "Offline test",
+            location = "Pune",
+            timestamp = 1700000000123L,
+            paymentApp = "Slice"
+        )
+        awaitUntil { viewModel.allTransactions.value.size == 1 && viewModel.customGroups.value.size == 1 }
+
+        // Logout saves snapshot offline and resets active session + Room tables
+        viewModel.logoutAndSaveOffline()
+        awaitUntil {
+            viewModel.allTransactions.value.isEmpty() &&
+                viewModel.customContacts.value.isEmpty() &&
+                viewModel.customGroups.value.isEmpty() &&
+                viewModel.activeAccount.value == null
+        }
+        assertTrue(viewModel.customContacts.value.isEmpty())
+        assertTrue(viewModel.customGroups.value.isEmpty())
+        assertTrue(viewModel.setupStartAtLogin.value)
+        assertTrue(viewModel.showSetupOverride.value)
+        assertEquals(1, viewModel.savedAccounts.value.size)
+        assertEquals(1, viewModel.savedAccounts.value.first().transactionCount)
+
+        // Wrong PIN rejected
+        var wrongPinErr: String? = null
+        viewModel.signInAndRestoreAccount("aarav@mail.com", "9999", onError = { wrongPinErr = it })
+        assertEquals("Incorrect PIN", wrongPinErr)
+        assertNull(viewModel.activeAccount.value)
+
+        // Right PIN restores every single table, profile, custom app, and setting
+        var signInErr: String? = null
+        viewModel.signInAndRestoreAccount("aarav@mail.com", "1234", onError = { signInErr = it })
+        assertNull(signInErr)
+        awaitUntil {
+            viewModel.allTransactions.value.size == 1 &&
+                viewModel.customContacts.value.size == 1 &&
+                viewModel.customGroups.value.size == 1
+        }
+        assertEquals("Aarav", viewModel.userProfile.value.name)
+        assertEquals("Slice", viewModel.userProfile.value.defaultApp)
+        assertTrue(viewModel.appSettings.value.amoledMode)
+        assertTrue(viewModel.customPaymentApps.value.contains("MyBank"))
+        assertEquals(450.0, viewModel.allTransactions.value.first().amount, 0.01)
+        assertFalse(viewModel.showSetupOverride.value)
+
+        // Round-trip JSON export/import check
+        val snap = repo.captureSnapshot()
+        val json = repo.accountManager.exportSnapshotJson(snap)
+        val decoded = repo.accountManager.importSnapshotJson(json)
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.transactions.size)
+        assertEquals("Aarav", decoded.profile.name)
+
+        jobs.forEach { it.cancel() }
+    }
 }

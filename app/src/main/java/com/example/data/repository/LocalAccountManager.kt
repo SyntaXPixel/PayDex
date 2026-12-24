@@ -1,0 +1,496 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.data.model.AppSettings
+import com.example.data.model.ContactEntity
+import com.example.data.model.GroupEntity
+import com.example.data.model.SplitShareEntity
+import com.example.data.model.TransactionEntity
+import com.example.data.model.UserProfile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
+
+data class LocalAccount(
+    val id: String,
+    val displayName: String,
+    val identifier: String,
+    val upiId: String = "",
+    val defaultApp: String = "GPay",
+    val pinSalt: String = "",
+    val pinHash: String = "",
+    val transactionCount: Int = 0,
+    val contactCount: Int = 0,
+    val lastSavedAt: Long = System.currentTimeMillis()
+) {
+    val hasPin: Boolean get() = pinHash.isNotBlank()
+}
+
+data class AccountSnapshot(
+    val profile: UserProfile,
+    val settings: AppSettings,
+    val customApps: List<String>,
+    val transactions: List<TransactionEntity>,
+    val splitShares: List<SplitShareEntity>,
+    val contacts: List<ContactEntity>,
+    val groups: List<GroupEntity>,
+    val savedAt: Long = System.currentTimeMillis()
+)
+
+sealed class AccountAuthResult {
+    data class Success(val account: LocalAccount, val snapshot: AccountSnapshot?) : AccountAuthResult()
+    data class Error(val message: String) : AccountAuthResult()
+}
+
+/**
+ * Offline multi-account registry + full local JSON snapshot storage.
+ * All data stays 100% on device inside SharedPreferences + filesDir/accounts/.
+ */
+class LocalAccountManager(private val context: Context?) {
+
+    private val prefs by lazy {
+        context?.getSharedPreferences("paydex_accounts", Context.MODE_PRIVATE)
+    }
+
+    private fun accountsDir(): File? {
+        val base = context?.filesDir ?: return null
+        return File(base, "accounts").apply { if (!exists()) mkdirs() }
+    }
+
+    private fun snapshotFile(accountId: String): File? {
+        val dir = accountsDir() ?: return null
+        val safe = accountId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        return File(dir, "$safe.json")
+    }
+
+    fun getActiveAccountId(): String = prefs?.getString("active_account_id", "") ?: ""
+
+    fun setActiveAccountId(accountId: String) {
+        prefs?.edit()?.putString("active_account_id", accountId)?.apply()
+    }
+
+    fun clearActiveSession() {
+        prefs?.edit()?.remove("active_account_id")?.apply()
+    }
+
+    fun listAccounts(): List<LocalAccount> {
+        val raw = prefs?.getString("accounts_registry_json", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx ->
+                val obj = arr.optJSONObject(idx) ?: return@mapNotNull null
+                LocalAccount(
+                    id = obj.optString("id"),
+                    displayName = obj.optString("displayName"),
+                    identifier = obj.optString("identifier"),
+                    upiId = obj.optString("upiId"),
+                    defaultApp = obj.optString("defaultApp", "GPay").ifBlank { "GPay" },
+                    pinSalt = obj.optString("pinSalt"),
+                    pinHash = obj.optString("pinHash"),
+                    transactionCount = obj.optInt("transactionCount", 0),
+                    contactCount = obj.optInt("contactCount", 0),
+                    lastSavedAt = obj.optLong("lastSavedAt", 0L)
+                ).takeIf { it.id.isNotBlank() && it.identifier.isNotBlank() }
+            }.sortedByDescending { it.lastSavedAt }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun getActiveAccount(): LocalAccount? {
+        val id = getActiveAccountId()
+        if (id.isBlank()) return null
+        return listAccounts().find { it.id == id }
+    }
+
+    fun findAccountByIdentifier(identifier: String): LocalAccount? {
+        val norm = normalizeIdentifier(identifier)
+        if (norm.isBlank()) return null
+        return listAccounts().find { normalizeIdentifier(it.identifier) == norm }
+    }
+
+    fun createAccount(
+        displayName: String,
+        identifier: String,
+        upiId: String,
+        defaultApp: String,
+        pin: String = ""
+    ): AccountAuthResult {
+        val cleanName = displayName.trim()
+        val cleanId = identifier.trim()
+        val cleanPin = pin.trim()
+
+        if (cleanName.isBlank()) return AccountAuthResult.Error("Enter your name")
+        if (cleanId.isBlank()) return AccountAuthResult.Error("Enter phone, email, or username")
+        if (cleanPin.isNotEmpty() && cleanPin.length < 4) return AccountAuthResult.Error("PIN must be at least 4 digits")
+
+        val existing = findAccountByIdentifier(cleanId)
+        if (existing != null) {
+            return AccountAuthResult.Error("Account already exists — switch to Sign in")
+        }
+
+        val salt = if (cleanPin.isNotEmpty()) generateSalt() else ""
+        val hash = if (cleanPin.isNotEmpty()) hashPin(cleanPin, salt) else ""
+        val accountId = "acc_${normalizeIdentifier(cleanId).hashCode().toUInt()}"
+        val now = System.currentTimeMillis()
+        val account = LocalAccount(
+            id = accountId,
+            displayName = cleanName,
+            identifier = cleanId,
+            upiId = upiId.trim(),
+            defaultApp = defaultApp.ifBlank { "GPay" },
+            pinSalt = salt,
+            pinHash = hash,
+            transactionCount = 0,
+            contactCount = 0,
+            lastSavedAt = now
+        )
+
+        val updated = listAccounts() + account
+        saveAccounts(updated)
+        setActiveAccountId(account.id)
+        return AccountAuthResult.Success(account, null)
+    }
+
+    fun signIn(identifier: String, pin: String = ""): AccountAuthResult {
+        val account = findAccountByIdentifier(identifier)
+            ?: return AccountAuthResult.Error("No saved offline account for that ID")
+
+        if (account.hasPin) {
+            val expected = hashPin(pin.trim(), account.pinSalt)
+            if (pin.isBlank() || expected != account.pinHash) {
+                return AccountAuthResult.Error("Incorrect PIN")
+            }
+        }
+
+        val snapshot = loadSnapshot(account.id)
+        val refreshed = account.copy(
+            lastSavedAt = System.currentTimeMillis(),
+            transactionCount = snapshot?.transactions?.size ?: account.transactionCount,
+            contactCount = snapshot?.contacts?.size ?: account.contactCount
+        )
+        upsertAccount(refreshed)
+        setActiveAccountId(refreshed.id)
+        return AccountAuthResult.Success(refreshed, snapshot)
+    }
+
+    fun saveSnapshot(accountId: String, snapshot: AccountSnapshot): Boolean {
+        if (accountId.isBlank()) return false
+        val file = snapshotFile(accountId) ?: return false
+        return try {
+            val json = encodeSnapshot(snapshot)
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(file)) {
+                file.writeText(json)
+                tmp.delete()
+            }
+
+            val existing = listAccounts().find { it.id == accountId }
+            if (existing != null) {
+                upsertAccount(
+                    existing.copy(
+                        displayName = snapshot.profile.name.ifBlank { existing.displayName },
+                        upiId = snapshot.profile.upiId,
+                        defaultApp = snapshot.profile.defaultApp.ifBlank { existing.defaultApp },
+                        transactionCount = snapshot.transactions.size,
+                        contactCount = snapshot.contacts.size,
+                        lastSavedAt = snapshot.savedAt
+                    )
+                )
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun loadSnapshot(accountId: String): AccountSnapshot? {
+        if (accountId.isBlank()) return null
+        val file = snapshotFile(accountId) ?: return null
+        if (!file.exists()) return null
+        return try {
+            decodeSnapshot(file.readText())
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun exportSnapshotJson(snapshot: AccountSnapshot): String = encodeSnapshot(snapshot)
+
+    fun importSnapshotJson(rawJson: String): AccountSnapshot? {
+        return try {
+            decodeSnapshot(rawJson)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun deleteAccount(accountId: String) {
+        val remaining = listAccounts().filterNot { it.id == accountId }
+        saveAccounts(remaining)
+        snapshotFile(accountId)?.delete()
+        if (getActiveAccountId() == accountId) clearActiveSession()
+    }
+
+    private fun upsertAccount(account: LocalAccount) {
+        val list = listAccounts().filterNot { it.id == account.id } + account
+        saveAccounts(list)
+    }
+
+    private fun saveAccounts(list: List<LocalAccount>) {
+        val arr = JSONArray()
+        list.forEach { acc ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", acc.id)
+                    put("displayName", acc.displayName)
+                    put("identifier", acc.identifier)
+                    put("upiId", acc.upiId)
+                    put("defaultApp", acc.defaultApp)
+                    put("pinSalt", acc.pinSalt)
+                    put("pinHash", acc.pinHash)
+                    put("transactionCount", acc.transactionCount)
+                    put("contactCount", acc.contactCount)
+                    put("lastSavedAt", acc.lastSavedAt)
+                }
+            )
+        }
+        prefs?.edit()?.putString("accounts_registry_json", arr.toString())?.apply()
+    }
+
+    private fun normalizeIdentifier(raw: String): String =
+        raw.trim().lowercase(Locale.US).replace(" ", "")
+
+    private fun generateSalt(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hashPin(pin: String, salt: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$salt:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun encodeSnapshot(snapshot: AccountSnapshot): String {
+        val root = JSONObject()
+        root.put("version", 1)
+        root.put("savedAt", snapshot.savedAt)
+
+        root.put("profile", JSONObject().apply {
+            put("name", snapshot.profile.name)
+            put("upiId", snapshot.profile.upiId)
+            put("defaultApp", snapshot.profile.defaultApp)
+        })
+
+        root.put("settings", JSONObject().apply {
+            put("amoledMode", snapshot.settings.amoledMode)
+            put("outlineMode", snapshot.settings.outlineMode)
+            put("autoLearnQrNames", snapshot.settings.autoLearnQrNames)
+            put("hapticsEnabled", snapshot.settings.hapticsEnabled)
+            put("setupCompleted", snapshot.settings.setupCompleted)
+        })
+
+        root.put("customApps", JSONArray().apply {
+            snapshot.customApps.forEach { put(it) }
+        })
+
+        root.put("transactions", JSONArray().apply {
+            snapshot.transactions.forEach { tx ->
+                put(JSONObject().apply {
+                    put("id", tx.id)
+                    put("title", tx.title)
+                    put("payeeName", tx.payeeName)
+                    put("payeeUpiId", tx.payeeUpiId)
+                    put("amount", tx.amount)
+                    put("timestamp", tx.timestamp)
+                    put("paymentApp", tx.paymentApp)
+                    put("category", tx.category)
+                    put("location", tx.location)
+                    if (tx.latitude != null) put("latitude", tx.latitude)
+                    if (tx.longitude != null) put("longitude", tx.longitude)
+                    put("note", tx.note)
+                    put("hasVoiceNote", tx.hasVoiceNote)
+                    put("voiceNoteDurationSec", tx.voiceNoteDurationSec)
+                    if (tx.voiceFilePath != null) put("voiceFilePath", tx.voiceFilePath)
+                    if (tx.receiptUri != null) put("receiptUri", tx.receiptUri)
+                    put("transactionType", tx.transactionType)
+                    put("isOwedToUser", tx.isOwedToUser)
+                    put("isSettled", tx.isSettled)
+                    if (tx.groupId != null) put("groupId", tx.groupId)
+                })
+            }
+        })
+
+        root.put("splitShares", JSONArray().apply {
+            snapshot.splitShares.forEach { s ->
+                put(JSONObject().apply {
+                    put("id", s.id)
+                    put("transactionId", s.transactionId)
+                    put("participantId", s.participantId)
+                    put("participantName", s.participantName)
+                    put("participantUpiId", s.participantUpiId)
+                    if (s.participantAvatarUrl != null) put("participantAvatarUrl", s.participantAvatarUrl)
+                    put("shareAmount", s.shareAmount)
+                    put("isSettled", s.isSettled)
+                    put("isCurrentUser", s.isCurrentUser)
+                    put("lastNudgedAt", s.lastNudgedAt)
+                })
+            }
+        })
+
+        root.put("contacts", JSONArray().apply {
+            snapshot.contacts.forEach { c ->
+                put(JSONObject().apply {
+                    put("id", c.id)
+                    put("name", c.name)
+                    put("upiId", c.upiId)
+                    put("phone", c.phone)
+                    if (c.avatarUrl != null) put("avatarUrl", c.avatarUrl)
+                    put("initials", c.initials)
+                    put("colorHex", c.colorHex)
+                })
+            }
+        })
+
+        root.put("groups", JSONArray().apply {
+            snapshot.groups.forEach { g ->
+                put(JSONObject().apply {
+                    put("id", g.id)
+                    put("name", g.name)
+                    put("memberIdsCsv", g.memberIdsCsv)
+                    put("colorHex", g.colorHex)
+                    put("createdAt", g.createdAt)
+                })
+            }
+        })
+
+        return root.toString()
+    }
+
+    private fun decodeSnapshot(raw: String): AccountSnapshot {
+        val root = JSONObject(raw)
+        val pObj = root.optJSONObject("profile") ?: JSONObject()
+        val sObj = root.optJSONObject("settings") ?: JSONObject()
+
+        val customApps = mutableListOf<String>()
+        root.optJSONArray("customApps")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val app = arr.optString(i)
+                if (app.isNotBlank()) customApps.add(app)
+            }
+        }
+
+        val transactions = mutableListOf<TransactionEntity>()
+        root.optJSONArray("transactions")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                transactions.add(
+                    TransactionEntity(
+                        id = o.optLong("id", 0L),
+                        title = o.optString("title"),
+                        payeeName = o.optString("payeeName"),
+                        payeeUpiId = o.optString("payeeUpiId"),
+                        amount = o.optDouble("amount", 0.0),
+                        timestamp = o.optLong("timestamp", 0L),
+                        paymentApp = o.optString("paymentApp", "GPay"),
+                        category = o.optString("category", "Food & Drink"),
+                        location = o.optString("location"),
+                        latitude = if (o.has("latitude") && !o.isNull("latitude")) o.optDouble("latitude") else null,
+                        longitude = if (o.has("longitude") && !o.isNull("longitude")) o.optDouble("longitude") else null,
+                        note = o.optString("note"),
+                        hasVoiceNote = o.optBoolean("hasVoiceNote", false),
+                        voiceNoteDurationSec = o.optInt("voiceNoteDurationSec", 0),
+                        voiceFilePath = if (o.has("voiceFilePath") && !o.isNull("voiceFilePath")) o.optString("voiceFilePath") else null,
+                        receiptUri = if (o.has("receiptUri") && !o.isNull("receiptUri")) o.optString("receiptUri") else null,
+                        transactionType = o.optString("transactionType", "SOLO"),
+                        isOwedToUser = o.optBoolean("isOwedToUser", false),
+                        isSettled = o.optBoolean("isSettled", false),
+                        groupId = if (o.has("groupId") && !o.isNull("groupId")) o.optString("groupId") else null
+                    )
+                )
+            }
+        }
+
+        val splitShares = mutableListOf<SplitShareEntity>()
+        root.optJSONArray("splitShares")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                splitShares.add(
+                    SplitShareEntity(
+                        id = o.optLong("id", 0L),
+                        transactionId = o.optLong("transactionId", 0L),
+                        participantId = o.optString("participantId"),
+                        participantName = o.optString("participantName"),
+                        participantUpiId = o.optString("participantUpiId"),
+                        participantAvatarUrl = if (o.has("participantAvatarUrl") && !o.isNull("participantAvatarUrl")) o.optString("participantAvatarUrl") else null,
+                        shareAmount = o.optDouble("shareAmount", 0.0),
+                        isSettled = o.optBoolean("isSettled", false),
+                        isCurrentUser = o.optBoolean("isCurrentUser", false),
+                        lastNudgedAt = o.optLong("lastNudgedAt", 0L)
+                    )
+                )
+            }
+        }
+
+        val contacts = mutableListOf<ContactEntity>()
+        root.optJSONArray("contacts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                contacts.add(
+                    ContactEntity(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        upiId = o.optString("upiId"),
+                        phone = o.optString("phone"),
+                        avatarUrl = if (o.has("avatarUrl") && !o.isNull("avatarUrl")) o.optString("avatarUrl") else null,
+                        initials = o.optString("initials"),
+                        colorHex = o.optString("colorHex", "#7B5CF5")
+                    )
+                )
+            }
+        }
+
+        val groups = mutableListOf<GroupEntity>()
+        root.optJSONArray("groups")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                groups.add(
+                    GroupEntity(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        memberIdsCsv = o.optString("memberIdsCsv"),
+                        colorHex = o.optString("colorHex", "#7B5CF5"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+        }
+
+        return AccountSnapshot(
+            profile = UserProfile(
+                name = pObj.optString("name"),
+                upiId = pObj.optString("upiId"),
+                defaultApp = pObj.optString("defaultApp", "GPay").ifBlank { "GPay" }
+            ),
+            settings = AppSettings(
+                amoledMode = sObj.optBoolean("amoledMode", false),
+                outlineMode = sObj.optBoolean("outlineMode", false),
+                autoLearnQrNames = sObj.optBoolean("autoLearnQrNames", true),
+                hapticsEnabled = sObj.optBoolean("hapticsEnabled", true),
+                setupCompleted = sObj.optBoolean("setupCompleted", true)
+            ),
+            customApps = customApps,
+            transactions = transactions,
+            splitShares = splitShares,
+            contacts = contacts,
+            groups = groups,
+            savedAt = root.optLong("savedAt", System.currentTimeMillis())
+        )
+    }
+}

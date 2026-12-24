@@ -22,6 +22,10 @@ class PayDexRepository(
         context?.getSharedPreferences("paydex_prefs", Context.MODE_PRIVATE)
     }
 
+    val accountManager: LocalAccountManager by lazy {
+        LocalAccountManager(context)
+    }
+
     val allTransactions: Flow<List<TransactionEntity>> = dao.getAllTransactions()
     val allSplitShares: Flow<List<SplitShareEntity>> = dao.getAllSplitShares()
     val allContacts: Flow<List<ContactItem>> = dao.getAllContacts().map { list ->
@@ -115,6 +119,36 @@ class PayDexRepository(
         dao.clearAllTransactions()
         dao.clearAllGroups()
         dao.clearAllContacts()
+    }
+
+    suspend fun captureSnapshot(): AccountSnapshot {
+        return AccountSnapshot(
+            profile = loadUserProfile(),
+            settings = loadAppSettings(),
+            customApps = loadCustomPaymentApps(),
+            transactions = dao.getAllTransactionsOnce(),
+            splitShares = dao.getAllSplitSharesOnce(),
+            contacts = dao.getAllContactsOnce(),
+            groups = dao.getAllGroupsOnce(),
+            savedAt = System.currentTimeMillis()
+        )
+    }
+
+    suspend fun restoreSnapshot(snapshot: AccountSnapshot) {
+        clearAllData()
+        if (snapshot.contacts.isNotEmpty()) dao.insertContacts(snapshot.contacts)
+        if (snapshot.groups.isNotEmpty()) dao.insertGroups(snapshot.groups)
+        if (snapshot.transactions.isNotEmpty()) dao.insertTransactions(snapshot.transactions)
+        if (snapshot.splitShares.isNotEmpty()) dao.insertSplitShares(snapshot.splitShares)
+        saveUserProfile(snapshot.profile)
+        saveAppSettings(snapshot.settings.copy(setupCompleted = true))
+        saveCustomPaymentApps(snapshot.customApps)
+    }
+
+    suspend fun saveActiveAccountSnapshot(): Boolean {
+        val activeId = accountManager.getActiveAccountId()
+        if (activeId.isBlank()) return false
+        return accountManager.saveSnapshot(activeId, captureSnapshot())
     }
 
     fun buildTransactionsCsv(transactions: List<TransactionEntity>): String {

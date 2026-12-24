@@ -119,6 +119,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.ui.components.PayDexMotion
+import com.example.ui.components.PaymentAppsSheet
 import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.PulsingDot
 import com.example.ui.components.createReceiptPhotoUri
@@ -173,6 +174,7 @@ fun RecordCashScreen(
     var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var isLockingLocation by remember { mutableStateOf(false) }
     var showAddAppDialog by remember { mutableStateOf(false) }
+    var showAllAppsSheet by remember { mutableStateOf(false) }
     var customAppName by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
 
@@ -1054,18 +1056,39 @@ fun RecordCashScreen(
                 )
             }
 
-            // 6. Payment Method Carousel (fixed spacing + full trailing padding so '+' never clips!)
+            // 6. Payment Method Carousel (shows count + All sheet so every detected app is reachable!)
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.staggeredEntrance(5)
             ) {
-                Text(
-                    text = "Method",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = OnSurfaceVariant,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Method",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = OnSurfaceVariant,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        onClick = { showAllAppsSheet = true },
+                        shape = CircleShape,
+                        color = neutralSurface(SurfaceContainerHigh),
+                        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "${installedUpiApps.size} apps • All",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryPurple,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier
@@ -1218,6 +1241,21 @@ fun RecordCashScreen(
                 }
             }
         }
+    }
+
+    if (showAllAppsSheet) {
+        PaymentAppsSheet(
+            apps = installedUpiApps,
+            customApps = customApps,
+            selectedApp = draft.selectedApp,
+            selectedAppPackage = draft.selectedAppPackage,
+            onSelectApp = { name, pkg -> viewModel.selectPaymentApp(name, pkg) },
+            onAddCustomApp = {
+                customAppName = ""
+                showAddAppDialog = true
+            },
+            onDismiss = { showAllAppsSheet = false }
+        )
     }
 
     if (showPhotoSourceSheet) {

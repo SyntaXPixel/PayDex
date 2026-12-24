@@ -13,9 +13,12 @@ import com.example.data.model.GroupItem
 import com.example.data.model.SplitShareEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.UserProfile
+import com.example.data.repository.AccountAuthResult
+import com.example.data.repository.LocalAccount
 import com.example.data.repository.PayDexRepository
 import com.example.util.AudioRecorderHelper
 import com.example.util.AudioRecorderManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -186,6 +190,17 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     private val _showSetupOverride = MutableStateFlow(false)
     val showSetupOverride: StateFlow<Boolean> = _showSetupOverride.asStateFlow()
 
+    private val _setupStartAtLogin = MutableStateFlow(false)
+    val setupStartAtLogin: StateFlow<Boolean> = _setupStartAtLogin.asStateFlow()
+
+    private val _activeAccount = MutableStateFlow<LocalAccount?>(repository.accountManager.getActiveAccount())
+    val activeAccount: StateFlow<LocalAccount?> = _activeAccount.asStateFlow()
+
+    private val _savedAccounts = MutableStateFlow<List<LocalAccount>>(repository.accountManager.listAccounts())
+    val savedAccounts: StateFlow<List<LocalAccount>> = _savedAccounts.asStateFlow()
+
+    private var backupJob: Job? = null
+
     private val _showNotificationsSheet = MutableStateFlow(false)
     val showNotificationsSheet: StateFlow<Boolean> = _showNotificationsSheet.asStateFlow()
 
@@ -232,6 +247,23 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     val allSplitShares: StateFlow<List<SplitShareEntity>> = repository.allSplitShares
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            combine(
+                repository.allTransactions,
+                repository.allSplitShares,
+                repository.allContacts,
+                repository.allGroupEntities
+            ) { txs, shares, contacts, groups ->
+                listOf(txs.size, shares.size, contacts.size, groups.size, txs.hashCode(), shares.hashCode(), contacts.hashCode(), groups.hashCode())
+            }.drop(1).collect {
+                if (_activeAccount.value != null) {
+                    scheduleOfflineBackup()
+                }
+            }
+        }
+    }
 
     val customContacts: StateFlow<List<ContactItem>> = repository.allContacts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -603,9 +635,194 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun openSettingsSheet() { _showSettingsSheet.value = true }
     fun closeSettingsSheet() { _showSettingsSheet.value = false }
 
-    fun openSetup() {
+    fun openSetup(startAtLogin: Boolean = false) {
         _showSettingsSheet.value = false
+        _showProfileSheet.value = false
+        _setupStartAtLogin.value = startAtLogin
+        refreshSavedAccounts()
         _showSetupOverride.value = true
+    }
+
+    fun refreshSavedAccounts() {
+        _savedAccounts.value = repository.accountManager.listAccounts()
+        _activeAccount.value = repository.accountManager.getActiveAccount()
+    }
+
+    private fun scheduleOfflineBackup() {
+        val activeId = _activeAccount.value?.id ?: return
+        backupJob?.cancel()
+        backupJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(400)
+            repository.accountManager.saveSnapshot(activeId, repository.captureSnapshot())
+            _savedAccounts.value = repository.accountManager.listAccounts()
+            _activeAccount.value = repository.accountManager.getActiveAccount()
+        }
+    }
+
+    fun createAccountAndCompleteSetup(
+        name: String,
+        identifier: String,
+        upiId: String,
+        defaultApp: String,
+        pin: String,
+        amoledMode: Boolean = _appSettings.value.amoledMode,
+        onError: (String) -> Unit = {}
+    ) {
+        when (val result = repository.accountManager.createAccount(
+            displayName = name,
+            identifier = identifier,
+            upiId = upiId,
+            defaultApp = defaultApp,
+            pin = pin
+        )) {
+            is AccountAuthResult.Error -> onError(result.message)
+            is AccountAuthResult.Success -> {
+                val updatedProfile = _userProfile.value.copy(
+                    name = result.account.displayName,
+                    upiId = result.account.upiId,
+                    defaultApp = result.account.defaultApp
+                )
+                _userProfile.value = updatedProfile
+                repository.saveUserProfile(updatedProfile)
+                _draftPayment.update { it.copy(selectedApp = updatedProfile.defaultApp) }
+                val updatedSettings = _appSettings.value.copy(
+                    amoledMode = amoledMode,
+                    outlineMode = if (amoledMode) _appSettings.value.outlineMode else false,
+                    setupCompleted = true
+                )
+                _appSettings.value = updatedSettings
+                repository.saveAppSettings(updatedSettings)
+                _activeAccount.value = result.account
+                _savedAccounts.value = repository.accountManager.listAccounts()
+                _setupStartAtLogin.value = false
+                _showSetupOverride.value = false
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.accountManager.saveSnapshot(result.account.id, repository.captureSnapshot())
+                    refreshSavedAccounts()
+                }
+                _snackbarMessage.value = "Saved offline for ${result.account.displayName}"
+            }
+        }
+    }
+
+    fun signInAndRestoreAccount(
+        identifier: String,
+        pin: String,
+        onError: (String) -> Unit = {}
+    ) {
+        when (val result = repository.accountManager.signIn(identifier, pin)) {
+            is AccountAuthResult.Error -> onError(result.message)
+            is AccountAuthResult.Success -> {
+                viewModelScope.launch {
+                    val snap = result.snapshot
+                    if (snap != null) {
+                        repository.restoreSnapshot(snap)
+                        _userProfile.value = repository.loadUserProfile()
+                        _appSettings.value = repository.loadAppSettings()
+                        _customPaymentApps.value = repository.loadCustomPaymentApps()
+                    } else {
+                        val profile = UserProfile(
+                            name = result.account.displayName,
+                            upiId = result.account.upiId,
+                            defaultApp = result.account.defaultApp
+                        )
+                        _userProfile.value = profile
+                        repository.saveUserProfile(profile)
+                        val updatedSettings = _appSettings.value.copy(setupCompleted = true)
+                        _appSettings.value = updatedSettings
+                        repository.saveAppSettings(updatedSettings)
+                    }
+                    _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+                    _activeAccount.value = result.account
+                    _savedAccounts.value = repository.accountManager.listAccounts()
+                    _setupStartAtLogin.value = false
+                    _showSetupOverride.value = false
+                    _screenBackStack.clear()
+                    _currentScreen.value = ScreenState.HOME
+                    val count = snap?.transactions?.size ?: 0
+                    _snackbarMessage.value = if (count > 0) {
+                        "Welcome back, ${result.account.displayName} ($count entries restored)"
+                    } else {
+                        "Signed in as ${result.account.displayName}"
+                    }
+                }
+            }
+        }
+    }
+
+    fun logoutAndSaveOffline() {
+        viewModelScope.launch {
+            backupJob?.cancel()
+            val prevName = _activeAccount.value?.displayName ?: _userProfile.value.name
+            val activeId = _activeAccount.value?.id
+            if (!activeId.isNullOrBlank()) {
+                repository.accountManager.saveSnapshot(activeId, repository.captureSnapshot())
+            }
+            repository.accountManager.clearActiveSession()
+            repository.clearAllData()
+            val blankProfile = UserProfile()
+            _userProfile.value = blankProfile
+            repository.saveUserProfile(blankProfile)
+            _customPaymentApps.value = emptyList()
+            repository.saveCustomPaymentApps(emptyList())
+            val resetSettings = _appSettings.value.copy(setupCompleted = false)
+            _appSettings.value = resetSettings
+            repository.saveAppSettings(resetSettings)
+            _activeAccount.value = null
+            _savedAccounts.value = repository.accountManager.listAccounts()
+            _selectedTransactionId.value = null
+            _selectedContactId.value = null
+            _selectedGroupId.value = null
+            _editingTransactionId.value = null
+            _showSettingsSheet.value = false
+            _showProfileSheet.value = false
+            _draftPayment.value = DraftPayment()
+            _screenBackStack.clear()
+            _currentScreen.value = ScreenState.HOME
+            _setupStartAtLogin.value = true
+            _showSetupOverride.value = true
+            _snackbarMessage.value = if (prevName.isNotBlank()) {
+                "Saved $prevName offline"
+            } else {
+                "Signed out"
+            }
+        }
+    }
+
+    fun exportBackupJson(context: Context) {
+        viewModelScope.launch {
+            val json = repository.accountManager.exportSnapshotJson(repository.captureSnapshot())
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "PayDex Offline Backup")
+                putExtra(Intent.EXTRA_TEXT, json)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(Intent.createChooser(shareIntent, "Save Backup JSON"))
+            } catch (_: Exception) {
+                _snackbarMessage.value = "Could not share backup"
+            }
+        }
+    }
+
+    fun importBackupJson(rawJson: String) {
+        val snap = repository.accountManager.importSnapshotJson(rawJson)
+        if (snap == null) {
+            _snackbarMessage.value = "Invalid backup file"
+            return
+        }
+        viewModelScope.launch {
+            repository.restoreSnapshot(snap)
+            _userProfile.value = repository.loadUserProfile()
+            _appSettings.value = repository.loadAppSettings()
+            _customPaymentApps.value = repository.loadCustomPaymentApps()
+            _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+            scheduleOfflineBackup()
+            _showSettingsSheet.value = false
+            _showSetupOverride.value = false
+            _snackbarMessage.value = "Restored ${snap.transactions.size} entries"
+        }
     }
 
     fun completeSetup(name: String, upiId: String, defaultApp: String) {
@@ -620,13 +837,16 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         val updatedSettings = _appSettings.value.copy(setupCompleted = true)
         _appSettings.value = updatedSettings
         repository.saveAppSettings(updatedSettings)
+        _setupStartAtLogin.value = false
         _showSetupOverride.value = false
+        scheduleOfflineBackup()
     }
 
     fun skipSetup() {
         val updatedSettings = _appSettings.value.copy(setupCompleted = true)
         _appSettings.value = updatedSettings
         repository.saveAppSettings(updatedSettings)
+        _setupStartAtLogin.value = false
         _showSetupOverride.value = false
     }
 
@@ -637,24 +857,28 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         )
         _appSettings.value = updated
         repository.saveAppSettings(updated)
+        scheduleOfflineBackup()
     }
 
     fun updateOutlineMode(enabled: Boolean) {
         val updated = _appSettings.value.copy(outlineMode = enabled)
         _appSettings.value = updated
         repository.saveAppSettings(updated)
+        scheduleOfflineBackup()
     }
 
     fun updateAutoLearnQrNames(enabled: Boolean) {
         val updated = _appSettings.value.copy(autoLearnQrNames = enabled)
         _appSettings.value = updated
         repository.saveAppSettings(updated)
+        scheduleOfflineBackup()
     }
 
     fun updateHapticsEnabled(enabled: Boolean) {
         val updated = _appSettings.value.copy(hapticsEnabled = enabled)
         _appSettings.value = updated
         repository.saveAppSettings(updated)
+        scheduleOfflineBackup()
     }
 
     fun exportCsv(context: Context) {
@@ -686,6 +910,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _editingTransactionId.value = null
             _showSettingsSheet.value = false
             _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+            scheduleOfflineBackup()
             _snackbarMessage.value = "All data cleared"
             _currentScreen.value = ScreenState.HOME
             _screenBackStack.clear()
@@ -711,6 +936,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         repository.saveUserProfile(updated)
         _draftPayment.update { it.copy(selectedApp = updated.defaultApp) }
         _showProfileSheet.value = false
+        scheduleOfflineBackup()
         _snackbarMessage.value = "Saved"
     }
 
@@ -722,6 +948,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 val updated = current + clean
                 _customPaymentApps.value = updated
                 repository.saveCustomPaymentApps(updated)
+                scheduleOfflineBackup()
             }
             selectPaymentApp(clean)
             _snackbarMessage.value = "$clean selected"

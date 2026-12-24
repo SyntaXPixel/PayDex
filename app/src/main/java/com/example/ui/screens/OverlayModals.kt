@@ -94,6 +94,7 @@ fun ProfileSettingsSheet(
     modifier: Modifier = Modifier
 ) {
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     var name by remember(profile) { mutableStateOf(profile.name) }
@@ -133,11 +134,18 @@ fun ProfileSettingsSheet(
                     )
                     Column {
                         Text(
-                            text = "Profile",
+                            text = activeAccount?.displayName ?: "Profile",
                             style = MaterialTheme.typography.headlineMedium,
                             color = OnSurface,
                             fontWeight = FontWeight.ExtraBold
                         )
+                        if (activeAccount != null) {
+                            Text(
+                                text = "${activeAccount!!.identifier} • Saved offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GreenSettled
+                            )
+                        }
                     }
                 }
 
@@ -202,7 +210,7 @@ fun ProfileSettingsSheet(
 
             // Default Payment App
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("DEFAULT HAND-OFF APP", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
+                Text("DEFAULT HAND-OFF APP (${installedApps.size})", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
