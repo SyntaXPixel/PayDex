@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,7 +80,9 @@ import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OnSurfaceVariant
 import com.example.ui.theme.OutlineVariant
+import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.PureBlack
+import com.example.ui.theme.SecondaryBlue
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
@@ -87,7 +90,6 @@ import com.example.ui.theme.TrueBlack
 import com.example.util.LocationHelper
 import com.example.util.MapTileCache
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -137,7 +139,9 @@ fun rememberMapCameraState(
 fun ThemedMapCanvas(
     cameraState: MapCameraState,
     modifier: Modifier = Modifier,
-    interactive: Boolean = false
+    interactive: Boolean = false,
+    pinnedLatitude: Double? = null,
+    pinnedLongitude: Double? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -327,16 +331,61 @@ fun ThemedMapCanvas(
             }
         }
 
-        // Fixed PayDex center pin (Yellow / AmberOwed)
-        Icon(
-            imageVector = Icons.Filled.LocationOn,
-            contentDescription = "Pin",
-            tint = AmberOwed,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(bottom = 20.dp)
-                .size(40.dp)
-        )
+        // Yellow location pin: anchored to saved coordinates when provided (viewer mode),
+        // or fixed at viewport center when picking/previewing.
+        if (pinnedLatitude != null && pinnedLongitude != null) {
+            val pinSize = 40.dp
+            val pinSizePx = with(density) { pinSize.roundToPx() }
+            Icon(
+                imageVector = Icons.Filled.LocationOn,
+                contentDescription = "Saved location pin",
+                tint = AmberOwed,
+                modifier = Modifier
+                    .size(pinSize)
+                    .offset {
+                        if (canvasSize.width == 0 || canvasSize.height == 0) {
+                            return@offset IntOffset(-pinSizePx * 2, -pinSizePx * 2)
+                        }
+                        val drawZoom = cameraState.zoom
+                        val tileZoom = floor(drawZoom).toInt().coerceIn(MAP_MIN_TILE_ZOOM, MAP_MAX_TILE_ZOOM)
+                        val scale = 2.0.pow((drawZoom - tileZoom).toDouble())
+                        val scaledTilePx = baseTilePx * scale
+
+                        val (cx, cy) = MapTileCache.latLngToTileXY(
+                            cameraState.latitude,
+                            cameraState.longitude,
+                            tileZoom
+                        )
+                        val (px, py) = MapTileCache.latLngToTileXY(
+                            pinnedLatitude,
+                            pinnedLongitude,
+                            tileZoom
+                        )
+                        val worldTiles = (1 shl tileZoom).toDouble()
+                        var dxTiles = px - cx
+                        if (dxTiles > worldTiles / 2.0) dxTiles -= worldTiles
+                        if (dxTiles < -worldTiles / 2.0) dxTiles += worldTiles
+                        val dyTiles = py - cy
+
+                        val screenX = canvasSize.width / 2.0 + dxTiles * scaledTilePx
+                        val screenY = canvasSize.height / 2.0 + dyTiles * scaledTilePx
+                        IntOffset(
+                            x = (screenX - pinSizePx / 2.0).toInt(),
+                            y = (screenY - pinSizePx * 0.92).toInt()
+                        )
+                    }
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.LocationOn,
+                contentDescription = "Pin",
+                tint = AmberOwed,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 20.dp)
+                    .size(40.dp)
+            )
+        }
     }
 }
 
@@ -362,8 +411,9 @@ fun ThemedMapCanvas(
 }
 
 /**
- * Compact location preview card shown on PaymentDetailScreen (NO raw coordinates, NO open-in-map button).
- * Uses a single clean yellow LocationOn icon + place name. Tapping opens [LocationViewerDialog].
+ * Compact location preview card shown on PaymentDetailScreen (NO raw coordinates, NO icon, NO open-in-map button).
+ * Shows a locked mini-map with the yellow pin and only the place name over a smooth dark gradient scrim.
+ * Tapping opens [LocationViewerDialog].
  */
 @Composable
 fun LocationPreviewCard(
@@ -382,7 +432,7 @@ fun LocationPreviewCard(
         color = if (outlineOnly) TrueBlack else SurfaceContainer,
         border = BorderStroke(
             width = 1.dp,
-            color = if (outlineOnly) AmberOwed.copy(alpha = 0.65f) else OutlineVariant.copy(alpha = 0.25f)
+            color = if (outlineOnly) PrimaryPurple.copy(alpha = 0.7f) else OutlineVariant.copy(alpha = 0.25f)
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -396,53 +446,44 @@ fun LocationPreviewCard(
                     zoom = 15,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Dark bottom scrim so place name stays ultra-readable
+                // Smooth dark bottom scrim so place name stays ultra-readable
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.14f),
-                                    Color.Black.copy(alpha = 0.80f)
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.25f),
+                                    Color.Black.copy(alpha = 0.85f)
                                 )
                             )
                         )
                 )
             }
 
-            Row(
+            Text(
+                text = placeName.ifBlank { "Add location" },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (placeName.isBlank()) OnSurfaceVariant else SurfaceWhite,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = "Location",
-                    tint = AmberOwed,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = placeName.ifBlank { "Add location" },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (placeName.isBlank()) OnSurfaceVariant else SurfaceWhite,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            )
         }
     }
 }
 
 /**
- * Large interactive Location Viewer popup:
- * - ~440dp interactive pan & pinch-to-zoom dark map preview
- * - Yellow pin & location icon + place name (zero raw coordinates)
- * - Clear "Open in Maps" button and "Close" button
+ * Full-bleed interactive Location Viewer popup:
+ * - ~440dp interactive pan & pinch-to-zoom dark map with yellow pin anchored to saved coordinates
+ * - Only 2 icon-only circle buttons: blue Re-center (left) and green Open-in-Maps (right)
+ * - Smooth bottom gradient scrim displaying ONLY the place name text (no footer bar, no Close button)
+ * - Dismiss by tapping outside or using system Back
  */
 @Composable
 fun LocationViewerDialog(
@@ -473,162 +514,128 @@ fun LocationViewerDialog(
                 .padding(horizontal = 14.dp)
                 .navigationBarsPadding()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (hasCoords) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(440.dp)
-                            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    ) {
-                        ThemedMapCanvas(
-                            cameraState = cameraState,
-                            interactive = true,
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        // Subtle gesture hint pill
-                        Surface(
-                            shape = CircleShape,
-                            color = TrueBlack.copy(alpha = 0.68f),
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(12.dp)
-                        ) {
-                            Text(
-                                text = "Pinch to zoom • Drag to pan",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SurfaceWhite,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-
-                        // Top-right close icon button
-                        Surface(
-                            onClick = onDismiss,
-                            shape = CircleShape,
-                            color = TrueBlack.copy(alpha = 0.72f),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(12.dp)
-                                .size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Close",
-                                    tint = SurfaceWhite,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // Bottom-right re-center button back to saved location pin
-                        Surface(
-                            onClick = {
-                                cameraState.moveTo(latitude!!, longitude!!, 16f)
-                            },
-                            shape = CircleShape,
-                            color = AmberOwed,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(12.dp)
-                                .size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.MyLocation,
-                                    contentDescription = "Re-center",
-                                    tint = PureBlack,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column(
+            if (hasCoords) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = 18.dp,
-                            end = 18.dp,
-                            top = if (hasCoords) 0.dp else 20.dp,
-                            bottom = 18.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .height(440.dp)
+                        .clip(RoundedCornerShape(28.dp))
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.LocationOn,
-                            contentDescription = "Location",
-                            tint = AmberOwed,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = placeName.ifBlank { "Location" },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = OnSurface,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    ThemedMapCanvas(
+                        cameraState = cameraState,
+                        interactive = true,
+                        pinnedLatitude = latitude,
+                        pinnedLongitude = longitude,
+                        modifier = Modifier.fillMaxSize()
+                    )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    // Smooth bottom gradient scrim fading to dark black
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.55f),
+                                        Color.Black.copy(alpha = 0.90f)
+                                    )
+                                )
+                            )
+                    )
+
+                    // Bottom overlay: Left blue Re-center & Right green Open-in-Maps icon buttons + place name only
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            onClick = onOpenExternalMap,
-                            shape = RoundedCornerShape(16.dp),
-                            color = AmberOwed,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                            Surface(
+                                onClick = {
+                                    cameraState.moveTo(latitude!!, longitude!!, 16f)
+                                },
+                                shape = CircleShape,
+                                color = SecondaryBlue,
+                                modifier = Modifier.size(46.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Map,
-                                    contentDescription = "Open in Maps",
-                                    tint = PureBlack,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Open in Maps",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = PureBlack,
-                                    fontWeight = FontWeight.Black
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MyLocation,
+                                        contentDescription = "Re-center",
+                                        tint = SurfaceWhite,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = onOpenExternalMap,
+                                shape = CircleShape,
+                                color = GreenSettled,
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Map,
+                                        contentDescription = "Open in Maps",
+                                        tint = PureBlack,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
                         }
 
-                        Surface(
-                            onClick = onDismiss,
-                            shape = RoundedCornerShape(16.dp),
-                            color = SurfaceContainerHigh,
-                            modifier = Modifier.height(48.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 20.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Close",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OnSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                        Text(
+                            text = placeName.ifBlank { "Location" },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = SurfaceWhite,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = placeName.ifBlank { "Location" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OnSurface,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    )
+                    Surface(
+                        onClick = onOpenExternalMap,
+                        shape = CircleShape,
+                        color = GreenSettled,
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Map,
+                                contentDescription = "Open in Maps",
+                                tint = PureBlack,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
@@ -767,7 +774,7 @@ fun LocationPickerDialog(
                         }
                     }
 
-                    // Bottom right auto-detect control (yellow pin theme, zero +/- buttons)
+                    // Bottom right auto-detect control (restored theme PrimaryPurple, zero +/- buttons)
                     Surface(
                         onClick = {
                             if (LocationHelper.hasPermission(context)) {
@@ -782,7 +789,7 @@ fun LocationPickerDialog(
                             }
                         },
                         shape = CircleShape,
-                        color = AmberOwed,
+                        color = PrimaryPurple,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(12.dp)
@@ -791,7 +798,7 @@ fun LocationPickerDialog(
                         Box(contentAlignment = Alignment.Center) {
                             if (isDetecting) {
                                 CircularProgressIndicator(
-                                    color = PureBlack,
+                                    color = SurfaceWhite,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -799,7 +806,7 @@ fun LocationPickerDialog(
                                 Icon(
                                     Icons.Filled.MyLocation,
                                     contentDescription = "Auto detect",
-                                    tint = PureBlack,
+                                    tint = SurfaceWhite,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -859,7 +866,7 @@ fun LocationPickerDialog(
                                     color = OnSurface,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                cursorBrush = SolidColor(AmberOwed),
+                                cursorBrush = SolidColor(PrimaryPurple),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                                 decorationBox = { inner ->
@@ -878,14 +885,14 @@ fun LocationPickerDialog(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (showAdjustCoords) AmberOwed.copy(alpha = 0.2f) else SurfaceContainerHigh,
+                            color = if (showAdjustCoords) PrimaryPurple.copy(alpha = 0.2f) else SurfaceContainerHigh,
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Filled.Tune,
                                     contentDescription = "Adjust coordinates",
-                                    tint = if (showAdjustCoords) AmberOwed else OnSurfaceVariant,
+                                    tint = if (showAdjustCoords) PrimaryPurple else OnSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -976,7 +983,7 @@ private fun CoordMiniField(
             onValueChange = { s -> onValueChange(s.filter { it.isDigit() || it == '.' || it == '-' }) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             textStyle = MaterialTheme.typography.labelMedium.copy(color = OnSurface, fontWeight = FontWeight.Bold),
-            cursorBrush = SolidColor(AmberOwed),
+            cursorBrush = SolidColor(PrimaryPurple),
             singleLine = true,
             modifier = Modifier.weight(1f)
         )
