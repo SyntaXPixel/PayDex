@@ -86,6 +86,7 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
+import com.example.util.ContactsHelper
 import com.example.util.QrDecoder
 import com.example.util.UpiQrParser
 import kotlinx.coroutines.Dispatchers
@@ -115,14 +116,18 @@ fun ScannerScreen(
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        hasCameraPermission = isGranted
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        hasCameraPermission = results[Manifest.permission.CAMERA] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     }
 
     LaunchedEffect(Unit) {
-        if (!hasCameraPermission) {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+        val needed = mutableListOf<String>()
+        if (!hasCameraPermission) needed.add(Manifest.permission.CAMERA)
+        if (!ContactsHelper.hasPermission(context)) needed.add(Manifest.permission.READ_CONTACTS)
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -138,11 +143,14 @@ fun ScannerScreen(
         if (parsed != null) {
             if (hasDecoded.compareAndSet(false, true)) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                val deviceMatch = ContactsHelper.lookupNameByUpiId(context, parsed.upiId)
+                    ?: ContactsHelper.lookupNameByUpiNoteOrEmail(context, parsed.upiId)
                 viewModel.onQrScanned(
                     payeeName = parsed.payeeName,
                     upiId = parsed.upiId,
                     suggestedAmount = parsed.amount,
-                    suggestedNote = parsed.note
+                    suggestedNote = parsed.note,
+                    deviceContactName = deviceMatch
                 )
             }
         } else {

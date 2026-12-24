@@ -14,6 +14,8 @@ data class TransactionEntity(
     val paymentApp: String = "GPay", // GPay, PhonePe, Paytm, Amazon, Cash, or custom
     val category: String = "Food & Drink", // Food & Drink, Dinner, Rent, Shopping, Utilities
     val location: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val note: String = "",
     val hasVoiceNote: Boolean = false,
     val voiceNoteDurationSec: Int = 12,

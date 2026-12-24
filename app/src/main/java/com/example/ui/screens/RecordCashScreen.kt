@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -77,7 +78,9 @@ import androidx.compose.material.icons.filled.Transcribe
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -92,6 +95,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +118,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.ui.components.PayDexMotion
+import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.PulsingDot
+import com.example.ui.components.createReceiptPhotoUri
 import com.example.ui.components.m3PressScale
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.topographicTexture
@@ -133,7 +139,9 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
+import com.example.util.LocationHelper
 import com.example.util.SpeechToTextController
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -153,8 +161,12 @@ fun RecordCashScreen(
     val recordStatus by viewModel.recordCashStatus.collectAsStateWithLifecycle()
 
     var showLocationDialog by remember { mutableStateOf(false) }
+    var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var isLockingLocation by remember { mutableStateOf(false) }
     var showAddAppDialog by remember { mutableStateOf(false) }
     var customAppName by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
 
     var isTranscribing by remember { mutableStateOf(false) }
     var noteBeforeDictation by remember { mutableStateOf("") }
@@ -226,6 +238,62 @@ fun RecordCashScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) viewModel.attachReceipt(uri.toString())
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            viewModel.attachReceipt(uri.toString())
+        }
+        pendingCameraUri = null
+    }
+
+    fun launchCameraForReceipt() {
+        try {
+            val uri = createReceiptPhotoUri(context)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingCameraUri = null
+            viewModel.showToastMessage("Could not open camera")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCameraForReceipt()
+        else viewModel.showToastMessage("Camera permission required")
+    }
+
+    fun triggerLocationLock(onLocked: (String, Double, Double) -> Unit = { _, _, _ -> }) {
+        isLockingLocation = true
+        coroutineScope.launch {
+            val captured = LocationHelper.lockCurrentLocation(context)
+            isLockingLocation = false
+            if (captured != null) {
+                viewModel.updateDraftLocationWithCoords(
+                    location = captured.placeName,
+                    latitude = captured.latitude,
+                    longitude = captured.longitude
+                )
+                onLocked(captured.placeName, captured.latitude, captured.longitude)
+                viewModel.showToastMessage("Location locked")
+            } else {
+                viewModel.showToastMessage("Turn on GPS to lock location")
+            }
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) triggerLocationLock()
+        else viewModel.showToastMessage("Location permission required")
     }
 
     fun handleTranscribeClick() {
@@ -841,7 +909,7 @@ fun RecordCashScreen(
 
                 val picInteraction = remember { MutableInteractionSource() }
                 Surface(
-                    onClick = { photoPickerLauncher.launch("image/*") },
+                    onClick = { showPhotoSourceSheet = true },
                     shape = RoundedCornerShape(24.dp),
                     color = SecondaryBlue,
                     interactionSource = picInteraction,
@@ -945,8 +1013,8 @@ fun RecordCashScreen(
                 )
                 AddMetaTile(
                     icon = Icons.Filled.LocationOn,
-                    iconTint = AmberOwed,
-                    label = "Place",
+                    iconTint = if (draft.latitude != null) GreenSettled else AmberOwed,
+                    label = if (draft.latitude != null) "GPS" else "Place",
                     value = draft.location.ifBlank { "Add" },
                     onClick = { showLocationDialog = true },
                     modifier = Modifier.weight(1f).testTag("record_cash_location_button")
@@ -1129,8 +1197,25 @@ fun RecordCashScreen(
         }
     }
 
+    if (showPhotoSourceSheet) {
+        PhotoSourceSheet(
+            onDismiss = { showPhotoSourceSheet = false },
+            onPickCamera = {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) launchCameraForReceipt()
+                else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            },
+            onPickPhotos = {
+                photoPickerLauncher.launch("image/*")
+            }
+        )
+    }
+
     if (showLocationDialog) {
-        var tempLoc by remember { mutableStateOf(draft.location) }
+        var tempLoc by remember(draft.location) { mutableStateOf(draft.location) }
         AlertDialog(
             onDismissRequest = { showLocationDialog = false },
             title = {
@@ -1142,34 +1227,95 @@ fun RecordCashScreen(
                 )
             },
             text = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SurfaceContainerHigh)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicTextField(
-                        value = tempLoc,
-                        onValueChange = { tempLoc = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
-                        cursorBrush = SolidColor(PrimaryPurple),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { inner ->
-                            if (tempLoc.isEmpty()) Text("Place or landmark", color = OnSurfaceVariant.copy(alpha = 0.55f))
-                            inner()
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SurfaceContainerHigh)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BasicTextField(
+                            value = tempLoc,
+                            onValueChange = { tempLoc = it },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnSurface),
+                            cursorBrush = SolidColor(PrimaryPurple),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (tempLoc.isEmpty()) Text("Place or landmark", color = OnSurfaceVariant.copy(alpha = 0.55f))
+                                inner()
+                            }
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            if (LocationHelper.hasPermission(context)) {
+                                triggerLocationLock { place, _, _ ->
+                                    tempLoc = place
+                                }
+                            } else {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            }
+                        },
+                        enabled = !isLockingLocation,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = PrimaryPurple.copy(alpha = 0.18f),
+                            contentColor = PrimaryPurple
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isLockingLocation) {
+                            CircularProgressIndicator(
+                                color = PrimaryPurple,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Locking GPS...", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.MyLocation,
+                                contentDescription = "Lock GPS",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Lock Current Location", fontWeight = FontWeight.Bold)
                         }
-                    )
+                    }
+
+                    if (draft.latitude != null && draft.longitude != null) {
+                        Text(
+                            text = String.format(Locale.US, "GPS: %.5f, %.5f", draft.latitude, draft.longitude),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GreenSettled,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val trimmed = tempLoc.trim()
-                        if (trimmed.isNotBlank()) viewModel.updateDraftLocation(trimmed)
+                        if (trimmed.isNotBlank()) {
+                            viewModel.updateDraftLocationWithCoords(
+                                location = trimmed,
+                                latitude = draft.latitude,
+                                longitude = draft.longitude
+                            )
+                        } else {
+                            viewModel.updateDraftLocationWithCoords("", null, null)
+                        }
                         showLocationDialog = false
                     }
                 ) {

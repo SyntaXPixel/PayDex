@@ -92,6 +92,8 @@ data class DraftPayment(
     val participants: List<ParticipantShare> = emptyList(),
     val category: String = "Food & Drink",
     val location: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val groupId: String? = null
 )
 
@@ -837,28 +839,46 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         navigateTo(ScreenState.SPLIT_PAYMENT)
     }
 
-    // Scanner
+    // Scanner with auto-learning from saved contacts, past transactions, and device phonebook
     fun onQrScanned(
         payeeName: String,
         upiId: String,
         suggestedAmount: String = "",
-        suggestedNote: String = ""
+        suggestedNote: String = "",
+        deviceContactName: String? = null
     ) {
         val cleanUpi = upiId.trim()
+        val qrHasRealName = !com.example.util.UpiQrParser.isGenericPayeeName(payeeName)
         val matchedContact = customContacts.value.find {
             it.upiId.equals(cleanUpi, ignoreCase = true)
         }
-        val cleanName = when {
-            payeeName.isNotBlank() && !payeeName.equals("Paytm Merchant", ignoreCase = true) -> payeeName.trim()
-            matchedContact != null -> matchedContact.name
-            payeeName.isNotBlank() -> payeeName.trim()
-            else -> cleanUpi.substringBefore("@").ifBlank { "Payee" }
+        val learnedTxName = allTransactions.value
+            .sortedByDescending { it.timestamp }
+            .firstOrNull { tx ->
+                tx.payeeUpiId.equals(cleanUpi, ignoreCase = true) &&
+                    !com.example.util.UpiQrParser.isGenericPayeeName(tx.payeeName)
+            }?.payeeName?.trim()
+        val cleanDeviceContact = deviceContactName?.trim()?.takeIf { it.isNotBlank() }
+
+        val (resolvedName, learnedLabel) = when {
+            matchedContact != null && !com.example.util.UpiQrParser.isGenericPayeeName(matchedContact.name) ->
+                matchedContact.name to true
+            !learnedTxName.isNullOrBlank() ->
+                learnedTxName to true
+            !cleanDeviceContact.isNullOrBlank() ->
+                cleanDeviceContact to true
+            qrHasRealName ->
+                payeeName.trim() to false
+            else ->
+                "" to false
         }
+
+        val cleanNote = if (com.example.util.UpiQrParser.isGenericNote(suggestedNote)) "" else suggestedNote.trim()
         val returningToRecordCash = _scannerOriginScreen == ScreenState.RECORD_CASH
 
         _draftPayment.update { current ->
             current.copy(
-                payeeName = cleanName,
+                payeeName = resolvedName,
                 payeeUpiId = cleanUpi,
                 amountText = when {
                     suggestedAmount.isNotBlank() -> suggestedAmount
@@ -866,15 +886,29 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     else -> ""
                 },
                 note = when {
-                    suggestedNote.isNotBlank() -> suggestedNote
+                    cleanNote.isNotBlank() -> cleanNote
                     returningToRecordCash -> current.note
                     else -> ""
                 },
                 isSplit = if (returningToRecordCash) current.isSplit else false
             )
         }
-        _snackbarMessage.value = "Scanned: $cleanName"
+        _snackbarMessage.value = when {
+            resolvedName.isNotBlank() && learnedLabel -> "Matched: $resolvedName"
+            resolvedName.isNotBlank() -> "Scanned: $resolvedName"
+            else -> "Scanned $cleanUpi — name once to remember"
+        }
         routeBackFromScanner()
+    }
+
+    fun updateDraftLocationWithCoords(location: String, latitude: Double?, longitude: Double?) {
+        _draftPayment.update {
+            it.copy(
+                location = location.trim(),
+                latitude = latitude,
+                longitude = longitude
+            )
+        }
     }
 
     fun updateRecordCashTimestamp(timestamp: Long) {
@@ -953,6 +987,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             participants = existingParticipants,
             category = tx.category,
             location = tx.location,
+            latitude = tx.latitude,
+            longitude = tx.longitude,
             groupId = tx.groupId
         )
         navigateTo(ScreenState.RECORD_CASH)
@@ -1005,6 +1041,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 paymentApp = paymentApp,
                 category = category,
                 location = location.ifBlank { existingTx.location },
+                latitude = draft.latitude ?: existingTx.latitude,
+                longitude = draft.longitude ?: existingTx.longitude,
                 note = note,
                 hasVoiceNote = draft.hasVoiceNote,
                 voiceNoteDurationSec = if (draft.hasVoiceNote) draft.voiceDurationSec else 0,
@@ -1396,6 +1434,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     paymentApp = paymentApp,
                     category = category,
                     location = location.trim(),
+                    latitude = draft.latitude,
+                    longitude = draft.longitude,
                     note = note.trim(),
                     hasVoiceNote = draft.hasVoiceNote,
                     voiceNoteDurationSec = draft.voiceDurationSec,
@@ -1516,6 +1556,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     paymentApp = draft.selectedApp,
                     category = draft.category,
                     location = draft.location,
+                    latitude = draft.latitude,
+                    longitude = draft.longitude,
                     note = draft.note,
                     hasVoiceNote = draft.hasVoiceNote,
                     voiceNoteDurationSec = draft.voiceDurationSec,

@@ -92,8 +92,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.ui.components.PayDexMotion
+import com.example.ui.components.PhotoSourceSheet
 import com.example.ui.components.PulsingDot
 import com.example.ui.components.bentoClickable
+import com.example.ui.components.createReceiptPhotoUri
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.topographicTexture
 import com.example.ui.theme.AmberOwed
@@ -123,6 +125,8 @@ fun EnterAmountScreen(
     val customApps by viewModel.customPaymentApps.collectAsStateWithLifecycle()
 
     var showAddAppDialog by remember { mutableStateOf(false) }
+    var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var customAppName by remember { mutableStateOf("") }
     var isTranscribing by remember { mutableStateOf(false) }
     var noteBeforeDictation by remember { mutableStateOf("") }
@@ -199,6 +203,34 @@ fun EnterAmountScreen(
         if (uri != null) {
             viewModel.attachReceipt(uri.toString())
         }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            viewModel.attachReceipt(uri.toString())
+        }
+        pendingCameraUri = null
+    }
+
+    fun launchCameraForReceipt() {
+        try {
+            val uri = createReceiptPhotoUri(context)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingCameraUri = null
+            viewModel.showToastMessage("Could not open camera")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCameraForReceipt()
+        else viewModel.showToastMessage("Camera permission required")
     }
 
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
@@ -676,7 +708,7 @@ fun EnterAmountScreen(
                             .clip(RoundedCornerShape(24.dp))
                             .background(SecondaryBlue)
                             .topographicTexture(Color.White.copy(alpha = 0.12f))
-                            .clickable { photoPickerLauncher.launch("image/*") }
+                            .clickable { showPhotoSourceSheet = true }
                             .padding(14.dp)
                             .testTag("add_pic_card"),
                         contentAlignment = Alignment.CenterStart
@@ -885,6 +917,23 @@ fun EnterAmountScreen(
                     modifier = Modifier.size(28.dp)
                 )
             }
+        }
+
+        if (showPhotoSourceSheet) {
+            PhotoSourceSheet(
+                onDismiss = { showPhotoSourceSheet = false },
+                onPickCamera = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) launchCameraForReceipt()
+                    else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                },
+                onPickPhotos = {
+                    photoPickerLauncher.launch("image/*")
+                }
+            )
         }
 
         if (showAddAppDialog) {

@@ -673,34 +673,56 @@ fun PaymentDetailScreen(
                         }
                     }
 
+                    val hasCoords = tx.latitude != null && tx.longitude != null
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(92.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(SurfaceContainer)
-                            .bentoClickable(scaleDown = 0.96f) { viewModel.openEditInRecordCash(tx) }
-                            .padding(16.dp),
+                            .bentoClickable(scaleDown = 0.96f) {
+                                if (hasCoords) {
+                                    try {
+                                        val label = android.net.Uri.encode(tx.location.ifBlank { tx.payeeName })
+                                        val geoUri = android.net.Uri.parse("geo:${tx.latitude},${tx.longitude}?q=${tx.latitude},${tx.longitude}($label)")
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri))
+                                    } catch (_: Exception) {
+                                        viewModel.openEditInRecordCash(tx)
+                                    }
+                                } else {
+                                    viewModel.openEditInRecordCash(tx)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.LocationOn,
                                 contentDescription = "Location",
-                                tint = BrandPurple,
-                                modifier = Modifier.size(24.dp)
+                                tint = if (hasCoords) GreenSettled else BrandPurple,
+                                modifier = Modifier.size(22.dp)
                             )
                             Text(
                                 text = tx.location.ifBlank { "Location" },
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = if (tx.location.isBlank()) OnSurfaceVariant else OnSurface,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (hasCoords) {
+                                Text(
+                                    text = String.format(Locale.US, "%.4f, %.4f", tx.latitude, tx.longitude),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

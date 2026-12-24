@@ -1,7 +1,15 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
+import com.example.util.ContactsHelper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -439,9 +447,44 @@ fun SwitchPayeeSheet(
 ) {
     val draft by viewModel.draftPayment.collectAsStateWithLifecycle()
     val contacts by viewModel.customContacts.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     var customName by remember(draft) { mutableStateOf(draft.payeeName) }
     var customUpi by remember(draft) { mutableStateOf(draft.payeeUpiId) }
+
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                val match = ContactsHelper.readPickedContact(context, uri)
+                if (match != null) {
+                    customName = match.name
+                    if (customUpi.isBlank() && match.phone.isNotBlank()) {
+                        val digits = match.phone.filter { it.isDigit() }.takeLast(10)
+                        if (digits.length == 10) customUpi = "$digits@upi"
+                    }
+                }
+            }
+        }
+    }
+
+    fun launchPhoneContacts() {
+        try {
+            val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+            contactPickerLauncher.launch(intent)
+        } catch (_: Exception) {
+            viewModel.showToastMessage("Could not open contacts")
+        }
+    }
+
+    val contactPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchPhoneContacts()
+        else viewModel.showToastMessage("Contacts permission required")
+    }
 
     ModalBottomSheet(
         onDismissRequest = { viewModel.closeSwitchPayeeSheet() },
@@ -478,7 +521,26 @@ fun SwitchPayeeSheet(
 
             // Custom Payee & UPI ID Input
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("CUSTOM MERCHANT / UPI ID", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("CUSTOM MERCHANT / UPI ID", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Phone Contacts",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PrimaryPurple,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (ContactsHelper.hasPermission(context)) launchPhoneContacts()
+                                else contactPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                 BasicTextField(
                     value = customName,
                     onValueChange = { customName = it },

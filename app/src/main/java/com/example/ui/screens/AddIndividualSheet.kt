@@ -54,6 +54,14 @@ import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceWhite
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.provider.ContactsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.example.util.ContactsHelper
 import com.example.ui.viewmodel.PayDexViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,11 +71,43 @@ fun AddIndividualSheet(
     modifier: Modifier = Modifier
 ) {
     val editingContact by viewModel.editingContact.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     var name by remember(editingContact) { mutableStateOf(editingContact?.name ?: "") }
     var upiId by remember(editingContact) { mutableStateOf(editingContact?.upiId ?: "") }
     var phone by remember(editingContact) { mutableStateOf(editingContact?.phone ?: "") }
     var selectedColor by remember(editingContact) { mutableStateOf(editingContact?.colorHex ?: "#7B5CF5") }
+
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                val match = ContactsHelper.readPickedContact(context, uri)
+                if (match != null) {
+                    name = match.name
+                    if (match.phone.isNotBlank()) phone = match.phone
+                }
+            }
+        }
+    }
+
+    fun launchPhoneContacts() {
+        try {
+            val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+            contactPickerLauncher.launch(intent)
+        } catch (_: Exception) {
+            viewModel.showToastMessage("Could not open contacts")
+        }
+    }
+
+    val contactPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchPhoneContacts()
+        else viewModel.showToastMessage("Contacts permission required")
+    }
 
     val colorOptions = listOf(
         "#7B5CF5", // Purple
@@ -133,12 +173,31 @@ fun AddIndividualSheet(
 
             // Name Field
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "FULL NAME",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                    color = OnSurfaceVariant,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "FULL NAME",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                        color = OnSurfaceVariant,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "From Contacts",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PrimaryPurple,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (ContactsHelper.hasPermission(context)) launchPhoneContacts()
+                                else contactPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

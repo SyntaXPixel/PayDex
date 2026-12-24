@@ -299,41 +299,84 @@ class PayDexWorkflowTest {
 
     @Test
     fun upiQrParserAndOnQrScannedAutofillDetails() = runTest(testDispatcher) {
-        val jobs = listOf(launch { viewModel.customContacts.collect {} })
+        val jobs = listOf(
+            launch { viewModel.customContacts.collect {} },
+            launch { viewModel.allTransactions.collect {} }
+        )
 
+        val realQr = com.example.util.UpiQrParser.parse(
+            "upi://pay?pa=ramesh@okaxis&pn=Ramesh%20Kirana&am=250.00&tn=Milk&cu=INR"
+        )
+        assertNotNull(realQr)
+        assertEquals("ramesh@okaxis", realQr!!.upiId)
+        assertEquals("Ramesh Kirana", realQr.payeeName)
+        assertEquals("250", realQr.amount)
+        assertEquals("Milk", realQr.note)
+        assertFalse(realQr.isGenericName)
+
+        // Generic Paytm QR strips boilerplate note & flags generic name
         val paytm = com.example.util.UpiQrParser.parse(
-            "upi://pay?pa=paytmqr5ft5ne@ptys&pn=Paytm%20User&am=250.00&tn=Chai%20Bill&cu=INR"
+            "upi://pay?pa=paytmqr5ft5ne@ptys&pn=Paytm&tn=Verified Paytm Account"
         )
         assertNotNull(paytm)
-        assertEquals("paytmqr5ft5ne@ptys", paytm!!.upiId)
-        assertEquals("Paytm User", paytm.payeeName)
-        assertEquals("250", paytm.amount)
-        assertEquals("Chai Bill", paytm.note)
+        assertTrue(paytm!!.isGenericName)
+        assertEquals("", paytm.note)
 
-        val bare = com.example.util.UpiQrParser.parse("paytmqr5ft5ne@ptys")
-        assertNotNull(bare)
-        assertEquals("paytmqr5ft5ne@ptys", bare!!.upiId)
-        assertEquals("Paytm Merchant", bare.payeeName)
+        // Auto-learn UPI ID -> name from a previous transaction
+        repo.insertTransaction(
+            TransactionEntity(
+                title = "Chai Stall",
+                payeeName = "Chai Stall",
+                payeeUpiId = "paytmqr5ft5ne@ptys",
+                amount = 20.0,
+                timestamp = System.currentTimeMillis(),
+                location = "FC Road, Pune",
+                latitude = 18.5204,
+                longitude = 73.8567
+            )
+        )
+        awaitUntil { viewModel.allTransactions.value.size == 1 }
+        assertEquals(18.5204, viewModel.allTransactions.value.first().latitude!!, 0.0001)
+        assertEquals(73.8567, viewModel.allTransactions.value.first().longitude!!, 0.0001)
 
-        assertNull(com.example.util.UpiQrParser.parse("https://example.com"))
-
-        // Autofill into Pay flow from Home scanner
         viewModel.navigateTo(ScreenState.SCANNER)
         viewModel.onQrScanned(paytm.payeeName, paytm.upiId, paytm.amount, paytm.note)
         assertEquals(ScreenState.ENTER_AMOUNT, viewModel.currentScreen.value)
-        assertEquals("Paytm User", viewModel.draftPayment.value.payeeName)
+        assertEquals("Chai Stall", viewModel.draftPayment.value.payeeName)
         assertEquals("paytmqr5ft5ne@ptys", viewModel.draftPayment.value.payeeUpiId)
-        assertEquals("250", viewModel.draftPayment.value.amountText)
-        assertEquals("Chai Bill", viewModel.draftPayment.value.note)
+        assertEquals("", viewModel.draftPayment.value.note)
 
-        // Autofill into Add flow keeps existing amount when QR has no amount
+        // Device contact name match wins over generic QR name
+        viewModel.navigateTo(ScreenState.SCANNER)
+        viewModel.onQrScanned("Paytm", "9876543210@paytm", deviceContactName = "Amit Sharma")
+        assertEquals("Amit Sharma", viewModel.draftPayment.value.payeeName)
+
+        // Saved PayDex contact overrides everything
+        viewModel.addOrUpdateContact("Corner Tea", "paytmqr5ft5ne@ptys", "", "#7B5CF5")
+        awaitUntil { viewModel.customContacts.value.size == 1 }
         viewModel.openRecordCashScreen()
         viewModel.updateDraftAmount("180")
         viewModel.navigateTo(ScreenState.SCANNER)
-        viewModel.onQrScanned(bare.payeeName, bare.upiId)
+        viewModel.onQrScanned(paytm.payeeName, paytm.upiId)
         assertEquals(ScreenState.RECORD_CASH, viewModel.currentScreen.value)
-        assertEquals("paytmqr5ft5ne@ptys", viewModel.draftPayment.value.payeeUpiId)
+        assertEquals("Corner Tea", viewModel.draftPayment.value.payeeName)
         assertEquals("180", viewModel.draftPayment.value.amountText)
+
+        // Unknown generic QR leaves name empty so user can rename once cleanly
+        viewModel.navigateTo(ScreenState.SCANNER)
+        viewModel.onQrScanned("Paytm", "unknownqr@ptys")
+        assertEquals("", viewModel.draftPayment.value.payeeName)
+
+        // Coordinates persist on saveCashTransaction
+        viewModel.openRecordCashScreen()
+        viewModel.updateDraftLocationWithCoords("Baner, Pune", 18.5590, 73.7868)
+        viewModel.saveCashTransaction(150.0, "Bakery", "Food & Drink", "", "Baner, Pune", System.currentTimeMillis())
+        awaitUntil { viewModel.allTransactions.value.size == 2 }
+        val bakery = viewModel.allTransactions.value.first { it.payeeName == "Bakery" }
+        assertEquals(18.5590, bakery.latitude!!, 0.0001)
+        assertEquals(73.7868, bakery.longitude!!, 0.0001)
+
+        assertNull(com.example.util.UpiQrParser.parse("https://example.com"))
 
         jobs.forEach { it.cancel() }
     }
