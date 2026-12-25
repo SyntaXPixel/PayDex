@@ -21,19 +21,26 @@ PayDex uses Google Drive's private **`appDataFolder`** to back up your data into
 2. Search for **Google Drive API**.
 3. Click **Enable**.
 
-### Step 3: Configure the OAuth Consent Screen
-1. Go to **Google Auth platform** (or **APIs & Services** -> **OAuth consent screen**).
-2. Choose **External** as the User Type and click **Create**.
-3. Fill in the required fields:
-   - App name: `PayDex`
-   - User support email: your Gmail address
-   - Developer contact email: your Gmail address
-4. Under **Data Access** / **Scopes**, add the single minimal scope:
+### Step 3: Configure Google Auth Platform (Branding, Scope & Publishing)
+1. Go to **Google Auth platform** -> **Overview** -> **Get started** (or **APIs & Services** -> **OAuth consent screen**).
+2. Enter:
+   - **App name**: `PayDex`
+   - **User support email**: your Gmail address
+   - **Audience**: **External**
+   - **Developer contact email**: your Gmail address
+3. Under **Branding**, fill in:
+   - **Application home page**: `https://github.com/SyntaXPixel/PayDex`
+   - **Application privacy policy link**: `https://github.com/SyntaXPixel/PayDex/blob/main/PRIVACY.md`
+   - **Authorized domains**: `github.com`
+   - *(Leave **App logo** empty to avoid review.)*
+   - Click **Save**.
+4. Under **Data Access** / **Scopes**, add ONLY this single non-sensitive scope:
    ```
    https://www.googleapis.com/auth/drive.appdata
    ```
-5. Keep the publishing status set to **Testing**.
-6. Under **Audience** / **Test users**, add your Gmail address and every friend's Gmail address who will use the app (up to **100 test users**, zero Google verification required).
+   *(Do NOT add `drive` or `drive.readonly`.)*
+5. Under **Audience**, click **Publish app** -> **Confirm** so publishing status switches to **In production**.
+   - Because `drive.appdata` is a **non-sensitive** scope, friends can install your APK and sign in with their own Gmail directly — **no Test users email list needed** (first-time users simply tap through the one-time *"Google hasn't verified this app"* prompt).
 
 ### Step 4: Create an Android OAuth 2.0 Client ID
 1. Go to **APIs & Services** -> **Credentials** -> **Create Credentials** -> **OAuth client ID**.

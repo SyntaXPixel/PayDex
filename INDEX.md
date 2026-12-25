@@ -465,7 +465,7 @@ Always use absolute path for ADB on this machine:
 /Users/ajinkyadeore/Library/Android/sdk/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 # 5. Launch PayDex on device
-/Users/ajinkyadeore/Library/Android/sdk/platform-tools/adb shell am start -n com.aistudio.paydex.vbrntb/com.example.MainActivity
+/Users/ajinkyadeore/Library/Android/sdk/platform-tools/adb shell am start -n com.rheon.paydex/com.example.MainActivity
 
 # 6. Stream crash logs (if debugging)
 /Users/ajinkyadeore/Library/Android/sdk/platform-tools/adb logcat -d -s "AndroidRuntime:E"

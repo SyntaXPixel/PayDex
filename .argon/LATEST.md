@@ -1,1 +1,0 @@
-plans/2026-10-20_1739_android-codebase-index.md

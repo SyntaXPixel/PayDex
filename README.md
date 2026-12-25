@@ -1,22 +1,34 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# PayDex
 
-# Run and deploy your AI Studio app
+Offline-first Android expense tracker, QR payment launcher, and bill-splitting app built with **Jetpack Compose**, **Room**, **CameraX**, **ZXing**, and optional private **Google Drive (`appDataFolder`)** backup.
 
-This contains everything you need to run your app locally.
+- **Package ID:** `com.rheon.paydex`
+- **Min SDK:** 24 (Android 7.0) | **Target / Compile SDK:** 36
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md)
+- **Google Drive Backup Setup:** [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md)
 
-View your app in AI Studio: https://ai.studio/apps/7b0a37cb-7cb6-446f-8e20-a464d00ecbcd
+## Features
+- **Fast Bento Dashboard & Analytics** — Owed, Owe, Due, Paid, Last expense, compact rupee spend donut (`₹500`, `₹1K`, `₹1.5K`), and a full **Analytics** screen (`7D` / `30D` / `All` filters, KPI cards, donut chart, bar chart, method split, top payees).
+- **Offline QR Scanning & UPI Hand-off** — CameraX + ZXing offline QR decoding, auto-learning payee names per UPI ID, optional on-device phonebook name matching for phone-number UPI IDs, and real installed UPI app discovery with real launcher icons.
+- **4-Mode Bill Splitting** — Equal, Amounts (`123`), Shares (`- 1 +` steppers), and Percentages (`%`) with instant auto-rebalance and icon-only reminders.
+- **Rich Expense Context** — Voice notes with smooth playback slider, on-device voice-to-text note transcription, Camera/Gallery receipt photos, and a lightweight dark-themed OpenStreetMap picker & interactive viewer (pinch-to-zoom, cached tiles, zero Maps SDK bloat).
+- **Offline Accounts & Private Cloud Backup** — Slide-by-slide Setup onboarding, optional local multi-account profiles with salted SHA-256 PINs, JSON export/import, and optional private backup to each user's own hidden Google Drive `appDataFolder`.
+- **Pure Black & Outline Mode** — True `#000000` AMOLED mode with an optional minimal colored outline toggle.
 
-## Run Locally
+## Tech Stack
+- Kotlin, Jetpack Compose, Material 3
+- Room v4 (local SQLite)
+- CameraX + ZXing (`3.5.3`)
+- Coil (images & avatars)
+- OkHttp + Google Play Services Auth (`drive.appdata` REST v3)
+- Robolectric + JUnit unit tests
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Build & Run Locally
+```bash
+git clone https://github.com/SyntaXPixel/PayDex.git
+cd PayDex
+./gradlew testDebugUnitTest assembleDebug
+```
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+For enabling optional Google Drive backup with friends (zero server cost, no Play Store required), see [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md).
