@@ -5,6 +5,7 @@ import com.example.data.dao.TransactionDao
 import com.example.data.model.AppSettings
 import com.example.data.model.ContactEntity
 import com.example.data.model.ContactItem
+import com.example.data.model.DrivePrefs
 import com.example.data.model.GroupEntity
 import com.example.data.model.SplitShareEntity
 import com.example.data.model.TransactionEntity
@@ -118,6 +119,30 @@ class PayDexRepository(
             ?.putBoolean("auto_learn_qr_names", settings.autoLearnQrNames)
             ?.putBoolean("haptics_enabled", settings.hapticsEnabled)
             ?.putBoolean("setup_completed", settings.setupCompleted)
+            ?.apply()
+    }
+
+    fun loadDrivePrefs(): DrivePrefs {
+        val p = prefs ?: return DrivePrefs()
+        return DrivePrefs(
+            connected = p.getBoolean("drive_connected", false),
+            autoBackup = p.getBoolean("drive_auto_backup", true),
+            lastSyncedAt = p.getLong("drive_last_synced_at", 0L),
+            lastBackupBytes = p.getLong("drive_last_backup_bytes", 0L)
+        )
+    }
+
+    fun saveDrivePrefs(
+        connected: Boolean,
+        autoBackup: Boolean,
+        lastSyncedAt: Long,
+        lastBackupBytes: Long
+    ) {
+        prefs?.edit()
+            ?.putBoolean("drive_connected", connected)
+            ?.putBoolean("drive_auto_backup", autoBackup)
+            ?.putLong("drive_last_synced_at", lastSyncedAt)
+            ?.putLong("drive_last_backup_bytes", lastBackupBytes)
             ?.apply()
     }
 

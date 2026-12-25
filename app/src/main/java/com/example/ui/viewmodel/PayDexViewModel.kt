@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,10 @@ import com.example.data.repository.LocalAccount
 import com.example.data.repository.PayDexRepository
 import com.example.util.AudioRecorderHelper
 import com.example.util.AudioRecorderManager
+import com.example.util.DriveAuthOutcome
+import com.example.util.DriveDownloadResult
+import com.example.util.DriveUploadResult
+import com.example.util.GoogleDriveBackupHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -130,6 +135,15 @@ data class ContactBalanceSummary(
     val netBalance: Double // positive = owes you, negative = you owe
 )
 
+data class DriveSyncState(
+    val connected: Boolean = false,
+    val autoBackup: Boolean = true,
+    val isBusy: Boolean = false,
+    val lastSyncedAt: Long = 0L,
+    val lastBackupBytes: Long = 0L,
+    val lastError: String? = null
+)
+
 class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     private val _currentScreen = MutableStateFlow(ScreenState.HOME)
@@ -204,7 +218,20 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     private val _savedAccounts = MutableStateFlow<List<LocalAccount>>(repository.accountManager.listAccounts())
     val savedAccounts: StateFlow<List<LocalAccount>> = _savedAccounts.asStateFlow()
 
+    private val _driveSyncState = MutableStateFlow(
+        repository.loadDrivePrefs().let {
+            DriveSyncState(
+                connected = it.connected,
+                autoBackup = it.autoBackup,
+                lastSyncedAt = it.lastSyncedAt,
+                lastBackupBytes = it.lastBackupBytes
+            )
+        }
+    )
+    val driveSyncState: StateFlow<DriveSyncState> = _driveSyncState.asStateFlow()
+
     private var backupJob: Job? = null
+    private var driveAutoBackupJob: Job? = null
 
     private val _showNotificationsSheet = MutableStateFlow(false)
     val showNotificationsSheet: StateFlow<Boolean> = _showNotificationsSheet.asStateFlow()
@@ -265,6 +292,9 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             }.drop(1).collect {
                 if (_activeAccount.value != null) {
                     scheduleOfflineBackup()
+                }
+                if (_driveSyncState.value.connected && _driveSyncState.value.autoBackup) {
+                    scheduleDriveAutoBackup()
                 }
             }
         }
@@ -664,6 +694,222 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _savedAccounts.value = repository.accountManager.listAccounts()
             _activeAccount.value = repository.accountManager.getActiveAccount()
         }
+    }
+
+    private fun persistDriveState(state: DriveSyncState = _driveSyncState.value) {
+        repository.saveDrivePrefs(
+            connected = state.connected,
+            autoBackup = state.autoBackup,
+            lastSyncedAt = state.lastSyncedAt,
+            lastBackupBytes = state.lastBackupBytes
+        )
+    }
+
+    private fun scheduleDriveAutoBackup() {
+        val appCtx = repository.appContext ?: return
+        if (!_driveSyncState.value.connected || !_driveSyncState.value.autoBackup) return
+        driveAutoBackupJob?.cancel()
+        driveAutoBackupJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(15_000L)
+            if (!_driveSyncState.value.connected || !_driveSyncState.value.autoBackup || _driveSyncState.value.isBusy) {
+                return@launch
+            }
+            // Silent check only — never pop consent UI automatically
+            GoogleDriveBackupHelper.requestAuthorization(appCtx) { outcome ->
+                if (outcome is DriveAuthOutcome.Authorized) {
+                    performDriveUpload(outcome.accessToken, silent = true)
+                }
+            }
+        }
+    }
+
+    fun authorizeGoogleDrive(
+        context: Context,
+        onResolution: (IntentSender) -> Unit,
+        onAuthorized: (String) -> Unit
+    ) {
+        _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+        GoogleDriveBackupHelper.requestAuthorization(context) { outcome ->
+            when (outcome) {
+                is DriveAuthOutcome.Authorized -> {
+                    val updated = _driveSyncState.value.copy(
+                        connected = true,
+                        isBusy = false,
+                        lastError = null
+                    )
+                    _driveSyncState.value = updated
+                    persistDriveState(updated)
+                    onAuthorized(outcome.accessToken)
+                }
+                is DriveAuthOutcome.NeedsResolution -> {
+                    _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                    onResolution(outcome.intentSender)
+                }
+                is DriveAuthOutcome.Error -> {
+                    _driveSyncState.update { it.copy(isBusy = false, lastError = outcome.message) }
+                }
+            }
+        }
+    }
+
+    fun handleDriveAuthResult(
+        context: Context,
+        data: Intent?,
+        onAuthorized: (String) -> Unit
+    ) {
+        when (val outcome = GoogleDriveBackupHelper.parseAuthorizationResult(context, data)) {
+            is DriveAuthOutcome.Authorized -> {
+                val updated = _driveSyncState.value.copy(
+                    connected = true,
+                    isBusy = false,
+                    lastError = null
+                )
+                _driveSyncState.value = updated
+                persistDriveState(updated)
+                onAuthorized(outcome.accessToken)
+            }
+            is DriveAuthOutcome.NeedsResolution -> {
+                _driveSyncState.update { it.copy(isBusy = false, lastError = "Additional authorization required") }
+            }
+            is DriveAuthOutcome.Error -> {
+                _driveSyncState.update { it.copy(isBusy = false, lastError = outcome.message) }
+            }
+        }
+    }
+
+    fun backupToDrive(
+        context: Context,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        if (!accessToken.isNullOrBlank()) {
+            performDriveUpload(accessToken, silent = false)
+            return
+        }
+        authorizeGoogleDrive(
+            context = context,
+            onResolution = { sender -> onResolution?.invoke(sender) },
+            onAuthorized = { token -> performDriveUpload(token, silent = false) }
+        )
+    }
+
+    private fun performDriveUpload(accessToken: String, silent: Boolean) {
+        if (!silent) {
+            _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val json = repository.accountManager.exportSnapshotJson(repository.captureSnapshot())
+            when (val result = GoogleDriveBackupHelper.uploadBackup(accessToken, json)) {
+                is DriveUploadResult.Success -> {
+                    val updated = _driveSyncState.value.copy(
+                        connected = true,
+                        isBusy = false,
+                        lastSyncedAt = result.syncedAt,
+                        lastBackupBytes = result.bytes,
+                        lastError = null
+                    )
+                    _driveSyncState.value = updated
+                    persistDriveState(updated)
+                }
+                is DriveUploadResult.Error -> {
+                    _driveSyncState.update {
+                        it.copy(
+                            isBusy = false,
+                            lastError = if (silent) it.lastError else result.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun restoreFromDrive(
+        context: Context,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        if (!accessToken.isNullOrBlank()) {
+            performDriveRestore(accessToken)
+            return
+        }
+        authorizeGoogleDrive(
+            context = context,
+            onResolution = { sender -> onResolution?.invoke(sender) },
+            onAuthorized = { token -> performDriveRestore(token) }
+        )
+    }
+
+    private fun performDriveRestore(accessToken: String) {
+        _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+        viewModelScope.launch {
+            when (val result = GoogleDriveBackupHelper.downloadBackup(accessToken)) {
+                is DriveDownloadResult.Success -> {
+                    val snap = repository.accountManager.importSnapshotJson(result.json)
+                    if (snap == null) {
+                        _driveSyncState.update {
+                            it.copy(isBusy = false, lastError = "Invalid backup file on Google Drive")
+                        }
+                        return@launch
+                    }
+                    repository.restoreSnapshot(snap)
+                    _userProfile.value = repository.loadUserProfile()
+                    _appSettings.value = repository.loadAppSettings()
+                    _customPaymentApps.value = repository.loadCustomPaymentApps()
+                    _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+                    refreshSavedAccounts()
+                    _setupStartAtLogin.value = false
+                    _showSetupOverride.value = false
+                    _screenBackStack.clear()
+                    _currentScreen.value = ScreenState.HOME
+                    val updated = _driveSyncState.value.copy(
+                        connected = true,
+                        isBusy = false,
+                        lastSyncedAt = System.currentTimeMillis(),
+                        lastBackupBytes = result.bytes,
+                        lastError = null
+                    )
+                    _driveSyncState.value = updated
+                    persistDriveState(updated)
+                }
+                is DriveDownloadResult.NotFound -> {
+                    _driveSyncState.update {
+                        it.copy(isBusy = false, lastError = "No PayDex backup found on Google Drive yet")
+                    }
+                }
+                is DriveDownloadResult.Error -> {
+                    _driveSyncState.update {
+                        it.copy(isBusy = false, lastError = result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun setDriveAutoBackup(enabled: Boolean) {
+        val updated = _driveSyncState.value.copy(autoBackup = enabled)
+        _driveSyncState.value = updated
+        persistDriveState(updated)
+        if (!enabled) {
+            driveAutoBackupJob?.cancel()
+        }
+    }
+
+    fun disconnectDrive() {
+        driveAutoBackupJob?.cancel()
+        val updated = DriveSyncState(
+            connected = false,
+            autoBackup = _driveSyncState.value.autoBackup,
+            isBusy = false,
+            lastSyncedAt = 0L,
+            lastBackupBytes = 0L,
+            lastError = null
+        )
+        _driveSyncState.value = updated
+        persistDriveState(updated)
+    }
+
+    fun clearDriveError() {
+        _driveSyncState.update { it.copy(lastError = null) }
     }
 
     fun createAccountAndCompleteSetup(

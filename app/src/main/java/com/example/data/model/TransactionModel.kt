@@ -115,3 +115,10 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     val setupCompleted: Boolean = false
 )
+
+data class DrivePrefs(
+    val connected: Boolean = false,
+    val autoBackup: Boolean = true,
+    val lastSyncedAt: Long = 0L,
+    val lastBackupBytes: Long = 0L
+)

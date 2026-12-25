@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Contrast
@@ -67,6 +70,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -149,6 +153,7 @@ fun SetupScreen(
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
     val savedAccounts by viewModel.savedAccounts.collectAsStateWithLifecycle()
+    val driveSyncState by viewModel.driveSyncState.collectAsStateWithLifecycle()
     val startAtLogin by viewModel.setupStartAtLogin.collectAsStateWithLifecycle()
     val outlineOnly = LocalOutlineMode.current
     val scope = rememberCoroutineScope()
@@ -216,6 +221,16 @@ fun SetupScreen(
     val singlePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { refreshTick++ }
+
+    val driveRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.handleDriveAuthResult(context, result.data) { token ->
+                viewModel.restoreFromDrive(context, accessToken = token)
+            }
+        }
+    }
 
     fun requestAllPermissions() {
         val list = mutableListOf<String>()
@@ -793,6 +808,67 @@ fun SetupScreen(
                                                 )
                                             }
                                         }
+                                    }
+
+                                    // Compact Google Drive Restore pill
+                                    Surface(
+                                        onClick = {
+                                            authError = null
+                                            viewModel.clearDriveError()
+                                            viewModel.restoreFromDrive(
+                                                context = context,
+                                                onResolution = { sender ->
+                                                    driveRestoreLauncher.launch(
+                                                        IntentSenderRequest.Builder(sender).build()
+                                                    )
+                                                }
+                                            )
+                                        },
+                                        enabled = !driveSyncState.isBusy,
+                                        shape = CircleShape,
+                                        color = SecondaryBlue,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterHorizontally)
+                                            .testTag("setup_restore_drive_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (driveSyncState.isBusy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = PureBlack
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CloudDownload,
+                                                    contentDescription = "Restore from Drive",
+                                                    tint = PureBlack,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = if (driveSyncState.isBusy) "Restoring..." else "Restore from Drive",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = PureBlack,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    if (!driveSyncState.lastError.isNullOrBlank()) {
+                                        Text(
+                                            text = driveSyncState.lastError.orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ErrorColor,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp)
+                                        )
                                     }
                                 }
                             }
