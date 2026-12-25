@@ -9,6 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import com.example.ui.components.FloatingNavPill
 import com.example.ui.components.FloatingScanQrButton
 import com.example.ui.components.NavDestination
@@ -32,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -73,7 +78,11 @@ import com.example.ui.screens.SplitPaymentScreen
 import com.example.ui.screens.SplitSelectModal
 import com.example.ui.screens.SwitchPayeeSheet
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.OnSurface
+import com.example.ui.theme.OutlineVariant
+import com.example.ui.theme.PrimaryPurpleLight
 import com.example.ui.theme.PureBlack
+import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.amoledBorder
 import com.example.ui.theme.amoledCanvas
 import com.example.ui.theme.amoledSurface
@@ -138,7 +147,11 @@ fun PayDexApp(viewModel: PayDexViewModel) {
 
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = msg,
+                duration = SnackbarDuration.Short
+            )
             viewModel.clearSnackbar()
         }
     }
@@ -148,11 +161,16 @@ fun PayDexApp(viewModel: PayDexViewModel) {
         viewModel.navigateBack()
     }
 
-    val snackbarBottomOffset = when (currentScreen) {
+    val targetSnackbarBottomOffset = when (currentScreen) {
         ScreenState.HOME, ScreenState.JOURNAL, ScreenState.PEOPLE, ScreenState.GROUPS -> 152.dp
         ScreenState.ENTER_AMOUNT, ScreenState.RECORD_CASH, ScreenState.SPLIT_PAYMENT -> 104.dp
         else -> 16.dp
     }
+    val snackbarBottomOffset by animateDpAsState(
+        targetValue = targetSnackbarBottomOffset,
+        animationSpec = tween(220, easing = PayDexMotion.EmphasizedDecel),
+        label = "snackbar_bottom_offset"
+    )
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -165,10 +183,19 @@ fun PayDexApp(viewModel: PayDexViewModel) {
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    shape = RoundedCornerShape(16.dp),
-                    containerColor = amoledSurface(com.example.ui.theme.SurfaceContainerHighest),
-                    contentColor = com.example.ui.theme.OnSurface,
-                    actionColor = com.example.ui.theme.PrimaryPurpleLight
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = amoledSurface(SurfaceContainerHighest),
+                    contentColor = OnSurface,
+                    actionColor = PrimaryPurpleLight,
+                    modifier = Modifier
+                        .animateContentSize(
+                            animationSpec = tween(200, easing = PayDexMotion.EmphasizedDecel)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = OutlineVariant.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
                 )
             }
         },
@@ -182,92 +209,108 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                 .padding(innerPadding)
                 .background(canvasColor)
         ) {
-            if (showSetup) {
-                SetupScreen(viewModel = viewModel)
-            } else {
-                AnimatedContent(
-                    targetState = currentScreen,
-                    transitionSpec = {
-                        val isTabSwitch = initialState in rootTabs && targetState in rootTabs
-                        val isReturningHome = targetState == ScreenState.HOME && initialState !in rootTabs
-                        when {
-                            isTabSwitch -> {
-                                (fadeIn(tween(200, easing = PayDexMotion.EmphasizedDecel)) +
-                                    scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = PayDexMotion.EmphasizedDecel))) togetherWith
-                                    fadeOut(tween(130, easing = PayDexMotion.AccelerateExit))
-                            }
-                            isReturningHome || targetState in rootTabs -> {
-                                (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
-                                    slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { -it / 10 }) togetherWith
-                                    (fadeOut(tween(180, easing = PayDexMotion.AccelerateExit)) +
-                                        slideOutHorizontally(tween(200, easing = PayDexMotion.AccelerateExit)) { it / 8 })
-                            }
-                            targetState == ScreenState.SCANNER || targetState == ScreenState.RECORD_CASH || targetState == ScreenState.ENTER_AMOUNT -> {
-                                (fadeIn(tween(260, easing = PayDexMotion.EmphasizedDecel)) +
-                                    slideInVertically(tween(280, easing = PayDexMotion.EmphasizedDecel)) { it / 14 }) togetherWith
-                                    (fadeOut(tween(170, easing = PayDexMotion.AccelerateExit)) +
-                                        scaleOut(targetScale = 0.97f, animationSpec = tween(170)))
-                            }
-                            else -> {
-                                (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
-                                    slideInHorizontally(tween(280, easing = PayDexMotion.EmphasizedDecel)) { it / 9 }) togetherWith
-                                    (fadeOut(tween(160, easing = PayDexMotion.AccelerateExit)) +
-                                        slideOutHorizontally(tween(180, easing = PayDexMotion.AccelerateExit)) { -it / 12 })
+            AnimatedContent(
+                targetState = showSetup,
+                transitionSpec = {
+                    (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
+                        scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = PayDexMotion.EmphasizedDecel))) togetherWith
+                        fadeOut(tween(160, easing = PayDexMotion.AccelerateExit)) using
+                        SizeTransform(clip = false)
+                },
+                label = "setup_gate_transition"
+            ) { isSetupVisible ->
+                if (isSetupVisible) {
+                    SetupScreen(viewModel = viewModel)
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AnimatedContent(
+                            targetState = currentScreen,
+                            transitionSpec = {
+                                val isTabSwitch = initialState in rootTabs && targetState in rootTabs
+                                val isReturningHome = targetState == ScreenState.HOME && initialState !in rootTabs
+                                val transition = when {
+                                    isTabSwitch -> {
+                                        (fadeIn(tween(210, easing = PayDexMotion.EmphasizedDecel)) +
+                                            scaleIn(initialScale = 0.985f, animationSpec = tween(210, easing = PayDexMotion.EmphasizedDecel))) togetherWith
+                                            fadeOut(tween(130, easing = PayDexMotion.AccelerateExit))
+                                    }
+                                    isReturningHome || targetState in rootTabs -> {
+                                        (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
+                                            slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { -it / 10 }) togetherWith
+                                            (fadeOut(tween(170, easing = PayDexMotion.AccelerateExit)) +
+                                                slideOutHorizontally(tween(200, easing = PayDexMotion.AccelerateExit)) { it / 10 })
+                                    }
+                                    targetState == ScreenState.SCANNER || targetState == ScreenState.RECORD_CASH || targetState == ScreenState.ENTER_AMOUNT -> {
+                                        (fadeIn(tween(250, easing = PayDexMotion.EmphasizedDecel)) +
+                                            slideInVertically(tween(270, easing = PayDexMotion.EmphasizedDecel)) { it / 16 }) togetherWith
+                                            (fadeOut(tween(160, easing = PayDexMotion.AccelerateExit)) +
+                                                scaleOut(targetScale = 0.98f, animationSpec = tween(160, easing = PayDexMotion.AccelerateExit)))
+                                    }
+                                    else -> {
+                                        (fadeIn(tween(240, easing = PayDexMotion.EmphasizedDecel)) +
+                                            slideInHorizontally(tween(260, easing = PayDexMotion.EmphasizedDecel)) { it / 10 }) togetherWith
+                                            (fadeOut(tween(160, easing = PayDexMotion.AccelerateExit)) +
+                                                slideOutHorizontally(tween(190, easing = PayDexMotion.AccelerateExit)) { -it / 14 })
+                                    }
+                                }
+                                transition using SizeTransform(clip = false)
+                            },
+                            label = "screen_transition"
+                        ) { screen ->
+                            when (screen) {
+                                ScreenState.HOME -> HomeScreen(viewModel = viewModel)
+                                ScreenState.SCANNER -> ScannerScreen(viewModel = viewModel)
+                                ScreenState.ENTER_AMOUNT -> EnterAmountScreen(viewModel = viewModel)
+                                ScreenState.RECORD_CASH -> RecordCashScreen(viewModel = viewModel)
+                                ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel)
+                                ScreenState.GROUPS -> GroupsScreen(viewModel = viewModel)
+                                ScreenState.SELECT_GROUP -> SelectGroupScreen(viewModel = viewModel)
+                                ScreenState.SELECT_INDIVIDUALS -> SelectIndividualsScreen(viewModel = viewModel)
+                                ScreenState.SPLIT_PAYMENT -> SplitPaymentScreen(viewModel = viewModel)
+                                ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel)
+                                ScreenState.ANALYTICS -> AnalyticsScreen(viewModel = viewModel)
+                                ScreenState.PAYMENT_DETAIL -> PaymentDetailScreen(viewModel = viewModel)
+                                ScreenState.SPLIT_BREAKDOWN -> SplitBreakdownScreen(viewModel = viewModel)
+                                ScreenState.BENTO_LEDGER -> BentoLedgerScreen(viewModel = viewModel)
+                                ScreenState.PERSON_DETAIL -> PersonDetailScreen(viewModel = viewModel)
+                                ScreenState.GROUP_DETAIL -> GroupDetailScreen(viewModel = viewModel)
                             }
                         }
-                    },
-                    label = "screen_transition"
-                ) { screen ->
-                    when (screen) {
-                        ScreenState.HOME -> HomeScreen(viewModel = viewModel)
-                        ScreenState.SCANNER -> ScannerScreen(viewModel = viewModel)
-                        ScreenState.ENTER_AMOUNT -> EnterAmountScreen(viewModel = viewModel)
-                        ScreenState.RECORD_CASH -> RecordCashScreen(viewModel = viewModel)
-                        ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel)
-                        ScreenState.GROUPS -> GroupsScreen(viewModel = viewModel)
-                        ScreenState.SELECT_GROUP -> SelectGroupScreen(viewModel = viewModel)
-                        ScreenState.SELECT_INDIVIDUALS -> SelectIndividualsScreen(viewModel = viewModel)
-                        ScreenState.SPLIT_PAYMENT -> SplitPaymentScreen(viewModel = viewModel)
-                        ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel)
-                        ScreenState.ANALYTICS -> AnalyticsScreen(viewModel = viewModel)
-                        ScreenState.PAYMENT_DETAIL -> PaymentDetailScreen(viewModel = viewModel)
-                        ScreenState.SPLIT_BREAKDOWN -> SplitBreakdownScreen(viewModel = viewModel)
-                        ScreenState.BENTO_LEDGER -> BentoLedgerScreen(viewModel = viewModel)
-                        ScreenState.PERSON_DETAIL -> PersonDetailScreen(viewModel = viewModel)
-                        ScreenState.GROUP_DETAIL -> GroupDetailScreen(viewModel = viewModel)
-                    }
-                }
 
-                // Persistent floating Scan QR button & bottom nav pill anchored across root tabs
-                AnimatedVisibility(
-                    visible = currentScreen in rootTabs,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(120)),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    val activeDest = when (currentScreen) {
-                        ScreenState.JOURNAL -> NavDestination.JOURNAL
-                        ScreenState.PEOPLE -> NavDestination.PEOPLE
-                        ScreenState.GROUPS -> NavDestination.GROUPS
-                        else -> NavDestination.HOME
-                    }
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        FloatingScanQrButton(
-                            onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                        )
-                        FloatingNavPill(
-                            currentDestination = activeDest,
-                            onNavigate = { dest ->
-                                when (dest) {
-                                    NavDestination.HOME -> viewModel.navigateToTab(ScreenState.HOME)
-                                    NavDestination.JOURNAL -> viewModel.navigateToTab(ScreenState.JOURNAL)
-                                    NavDestination.PEOPLE -> viewModel.navigateToTab(ScreenState.PEOPLE)
-                                    NavDestination.GROUPS -> viewModel.navigateToTab(ScreenState.GROUPS)
-                                }
-                            },
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                        )
+                        // Persistent floating Scan QR button & bottom nav pill anchored across root tabs
+                        AnimatedVisibility(
+                            visible = currentScreen in rootTabs,
+                            enter = fadeIn(tween(200, easing = PayDexMotion.EmphasizedDecel)) +
+                                slideInVertically(tween(220, easing = PayDexMotion.EmphasizedDecel)) { it / 4 },
+                            exit = fadeOut(tween(130, easing = PayDexMotion.AccelerateExit)) +
+                                slideOutVertically(tween(150, easing = PayDexMotion.AccelerateExit)) { it / 4 },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            val activeDest = when (currentScreen) {
+                                ScreenState.JOURNAL -> NavDestination.JOURNAL
+                                ScreenState.PEOPLE -> NavDestination.PEOPLE
+                                ScreenState.GROUPS -> NavDestination.GROUPS
+                                else -> NavDestination.HOME
+                            }
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                FloatingScanQrButton(
+                                    onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                                )
+                                FloatingNavPill(
+                                    currentDestination = activeDest,
+                                    onNavigate = { dest ->
+                                        when (dest) {
+                                            NavDestination.HOME -> viewModel.navigateToTab(ScreenState.HOME)
+                                            NavDestination.JOURNAL -> viewModel.navigateToTab(ScreenState.JOURNAL)
+                                            NavDestination.PEOPLE -> viewModel.navigateToTab(ScreenState.PEOPLE)
+                                            NavDestination.GROUPS -> viewModel.navigateToTab(ScreenState.GROUPS)
+                                        }
+                                    },
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -707,7 +707,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     repository.accountManager.saveSnapshot(result.account.id, repository.captureSnapshot())
                     refreshSavedAccounts()
                 }
-                _snackbarMessage.value = "Saved offline for ${result.account.displayName}"
             }
         }
     }
@@ -747,12 +746,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     _showSetupOverride.value = false
                     _screenBackStack.clear()
                     _currentScreen.value = ScreenState.HOME
-                    val count = snap?.transactions?.size ?: 0
-                    _snackbarMessage.value = if (count > 0) {
-                        "Welcome back, ${result.account.displayName} ($count entries restored)"
-                    } else {
-                        "Signed in as ${result.account.displayName}"
-                    }
                 }
             }
         }
@@ -761,7 +754,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun logoutAndSaveOffline() {
         viewModelScope.launch {
             backupJob?.cancel()
-            val prevName = _activeAccount.value?.displayName ?: _userProfile.value.name
             val activeId = _activeAccount.value?.id
             if (!activeId.isNullOrBlank()) {
                 repository.accountManager.saveSnapshot(activeId, repository.captureSnapshot())
@@ -789,11 +781,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _currentScreen.value = ScreenState.HOME
             _setupStartAtLogin.value = true
             _showSetupOverride.value = true
-            _snackbarMessage.value = if (prevName.isNotBlank()) {
-                "Saved $prevName offline"
-            } else {
-                "Signed out"
-            }
         }
     }
 
@@ -829,7 +816,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             scheduleOfflineBackup()
             _showSettingsSheet.value = false
             _showSetupOverride.value = false
-            _snackbarMessage.value = "Restored ${snap.transactions.size} entries"
         }
     }
 
@@ -919,7 +905,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _showSettingsSheet.value = false
             _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
             scheduleOfflineBackup()
-            _snackbarMessage.value = "All data cleared"
             _currentScreen.value = ScreenState.HOME
             _screenBackStack.clear()
         }
@@ -951,7 +936,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         _draftPayment.update { it.copy(selectedApp = updated.defaultApp) }
         _showProfileSheet.value = false
         scheduleOfflineBackup()
-        _snackbarMessage.value = "Saved"
     }
 
     fun updateUserAvatar(context: Context, sourceUriString: String) {
@@ -999,7 +983,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 _userProfile.value = updated
                 repository.saveUserProfile(updated)
                 scheduleOfflineBackup()
-                _snackbarMessage.value = "Photo updated"
             } catch (_: Exception) {
                 _snackbarMessage.value = "Could not save photo"
             }
@@ -1019,7 +1002,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _userProfile.value = updated
             repository.saveUserProfile(updated)
             scheduleOfflineBackup()
-            _snackbarMessage.value = "Photo removed"
         }
     }
 
@@ -1034,7 +1016,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 scheduleOfflineBackup()
             }
             selectPaymentApp(clean)
-            _snackbarMessage.value = "$clean selected"
         }
     }
 
@@ -1066,7 +1047,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _selectedTransactionId.value = null
             _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
             _screenBackStack.clear()
-            _snackbarMessage.value = "Transaction deleted"
             _currentScreen.value = ScreenState.HOME
         }
     }
@@ -1111,14 +1091,12 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             repository.insertContact(entity)
             _showAddIndividualSheet.value = false
             _editingContact.value = null
-            _snackbarMessage.value = if (editing != null) "Updated ${name.trim()}" else "Added ${name.trim()} to PayDex!"
         }
     }
 
     fun deleteContact(contactId: String) {
         viewModelScope.launch {
             repository.deleteContactById(contactId)
-            _snackbarMessage.value = "Contact removed from PayDex"
             if (_currentScreen.value == ScreenState.PERSON_DETAIL) {
                 navigateBack()
             }
@@ -1148,7 +1126,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         viewModelScope.launch {
             repository.insertGroup(groupEntity)
             _showCreateGroupSheet.value = false
-            _snackbarMessage.value = "Created group '$trimmed' with ${finalIds.size} members!"
         }
     }
 
@@ -1167,14 +1144,12 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     colorHex = existing.colorHex
                 )
             )
-            _snackbarMessage.value = "Updated members for ${existing.name}"
         }
     }
 
     fun deleteGroup(groupId: String) {
         viewModelScope.launch {
             repository.deleteGroupById(groupId)
-            _snackbarMessage.value = "Group deleted"
             if (_currentScreen.value == ScreenState.GROUP_DETAIL) {
                 navigateBack()
             }
@@ -1278,17 +1253,17 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             }?.payeeName?.trim() else null
         val cleanDeviceContact = deviceContactName?.trim()?.takeIf { it.isNotBlank() }
 
-        val (resolvedName, learnedLabel) = when {
+        val resolvedName = when {
             matchedContact != null && !com.example.util.UpiQrParser.isGenericPayeeName(matchedContact.name) ->
-                matchedContact.name to true
+                matchedContact.name
             !learnedTxName.isNullOrBlank() ->
-                learnedTxName to true
+                learnedTxName
             !cleanDeviceContact.isNullOrBlank() ->
-                cleanDeviceContact to true
+                cleanDeviceContact
             qrHasRealName ->
-                payeeName.trim() to false
+                payeeName.trim()
             else ->
-                "" to false
+                ""
         }
 
         val cleanNote = if (com.example.util.UpiQrParser.isGenericNote(suggestedNote)) "" else suggestedNote.trim()
@@ -1310,11 +1285,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 },
                 isSplit = if (returningToRecordCash) current.isSplit else false
             )
-        }
-        _snackbarMessage.value = when {
-            resolvedName.isNotBlank() && learnedLabel -> "Matched: $resolvedName"
-            resolvedName.isNotBlank() -> "Scanned: $resolvedName"
-            else -> "Scanned $cleanUpi — name once to remember"
         }
         routeBackFromScanner()
     }
@@ -1494,7 +1464,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
             _selectedTransactionId.value = id
             _editingTransactionId.value = null
-            _snackbarMessage.value = "Transaction updated!"
             navigateBack()
         }
     }
@@ -1546,7 +1515,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     _draftPayment.update { it.copy(voiceDurationSec = sec) }
                 }
             }
-            _snackbarMessage.value = "Recording audio note..."
         } else {
             _snackbarMessage.value = "Could not access microphone"
         }
@@ -1567,8 +1535,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     isPlayingVoice = false
                 )
             }
-            val formatted = "0:${durationSec.toString().padStart(2, '0')}"
-            _snackbarMessage.value = "Voice note recorded ($formatted)"
         } else {
             _draftPayment.update {
                 it.copy(
@@ -1595,7 +1561,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 voiceFilePath = null
             )
         }
-        _snackbarMessage.value = "Voice note removed"
     }
 
     // Real Audio Playback via MediaPlayer
@@ -1635,13 +1600,11 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun attachReceipt(uri: String?) {
         if (uri != null) {
             _draftPayment.update { it.copy(receiptUri = uri) }
-            _snackbarMessage.value = "Receipt image attached to payment index"
         }
     }
 
     fun removeDraftReceipt() {
         _draftPayment.update { it.copy(receiptUri = null) }
-        _snackbarMessage.value = "Receipt removed"
     }
 
     fun selectPaymentApp(appName: String, packageName: String? = null) {
@@ -1691,10 +1654,9 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun removeParticipantFromSplit(index: Int) {
         val current = _draftPayment.value.participants.toMutableList()
         if (index in current.indices && !current[index].isCurrentUser) {
-            val removed = current.removeAt(index)
+            current.removeAt(index)
             _draftPayment.update { it.copy(participants = current) }
             recalculateSplits()
-            _snackbarMessage.value = "Excluded ${removed.contact.name} from split"
         }
     }
 
@@ -1782,7 +1744,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
         _draftPayment.update { it.copy(splitMode = SplitMode.EQUAL, participants = reset) }
         recalculateSplits()
-        _snackbarMessage.value = "Split shares reset to equal"
     }
 
     fun updateManualShare(index: Int, newAmountStr: String) {
@@ -1896,7 +1857,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         _draftPayment.update {
             it.copy(isSplit = false, participants = emptyList(), groupId = null)
         }
-        _snackbarMessage.value = "Split removed"
     }
 
     fun saveCashTransaction(
@@ -1965,7 +1925,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _lastIndexedApp.value = paymentApp
             _lastIndexedSnapshot.value = amount to finalPayee
             _showPaymentSuccess.value = true
-            _snackbarMessage.value = "Saved"
         }
     }
 
@@ -2094,7 +2053,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     // Pay a "You Owe" transaction via UPI and mark it settled
     fun payAndSettleTransaction(context: Context, tx: TransactionEntity) {
-        val launched = fireUpiIntent(
+        fireUpiIntent(
             context = context,
             upiId = tx.payeeUpiId,
             payeeName = tx.payeeName,
@@ -2104,11 +2063,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         )
         viewModelScope.launch {
             repository.updateTransactionSettlement(tx.id, isSettled = true, txType = "SOLO")
-            _snackbarMessage.value = if (launched) {
-                "Launched UPI app & marked ₹${tx.amount.toInt()} to ${tx.payeeName} settled!"
-            } else {
-                "Indexed payment & marked ₹${tx.amount.toInt()} to ${tx.payeeName} settled!"
-            }
         }
     }
 
@@ -2119,11 +2073,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             else tx.transactionType
         viewModelScope.launch {
             repository.updateTransactionSettlement(tx.id, isSettled = newSettled, txType = newType)
-            _snackbarMessage.value = if (newSettled) {
-                "Marked '${tx.title}' (₹${tx.amount.toInt()}) as settled!"
-            } else {
-                "Reopened '${tx.title}' as pending due"
-            }
         }
     }
 
@@ -2157,7 +2106,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             contactPendingTxs.forEach { tx ->
                 repository.updateTransactionSettlement(tx.id, isSettled = true, txType = if (tx.transactionType == "PENDING") "SOLO" else tx.transactionType)
             }
-            _snackbarMessage.value = "All balances with ${contact.name} marked settled!"
         }
     }
 
@@ -2187,11 +2135,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             }
             val parentNowSettled = newSettled && siblingOthers.all { it.isSettled }
             repository.updateTransactionSettlement(share.transactionId, isSettled = parentNowSettled, txType = "SPLIT")
-            _snackbarMessage.value = if (newSettled) {
-                "${share.participantName}'s share (₹${share.shareAmount.toInt()}) marked settled!"
-            } else {
-                "${share.participantName}'s share marked pending"
-            }
         }
     }
 
@@ -2199,7 +2142,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         viewModelScope.launch {
             repository.settleAllSharesForTransaction(txId)
             repository.updateTransactionSettlement(txId, isSettled = true, txType = "SPLIT")
-            _snackbarMessage.value = "All split shares marked settled!"
         }
     }
 
@@ -2211,7 +2153,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             val upiLine = if (profile.upiId.isNotBlank()) " Pay via UPI: ${profile.upiId}" else ""
             val message = "Hi ${share.participantName}, ₹$amt is pending.$upiLine"
             shareReminderText(context, message)
-            _snackbarMessage.value = "Reminder ready"
         }
     }
 
@@ -2225,7 +2166,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         val upiLine = if (profile.upiId.isNotBlank()) " Pay via UPI: ${profile.upiId}" else ""
         val message = "Hi $payeeName, ₹$amt is pending.$upiLine"
         shareReminderText(context, message)
-        _snackbarMessage.value = "Reminder ready"
     }
 
     private fun shareReminderText(context: Context, message: String) {
@@ -2266,7 +2206,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         val tx = selectedTransaction.value ?: return
         viewModelScope.launch {
             repository.updateTransaction(tx.copy(receiptUri = uri))
-            _snackbarMessage.value = if (uri != null) "Receipt saved" else "Receipt removed"
         }
     }
 
@@ -2276,7 +2215,6 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             repository.deleteTransaction(tx.id)
             _showDeleteConfirm.value = false
             _selectedTransactionId.value = null
-            _snackbarMessage.value = "Transaction deleted from index"
             navigateBack()
         }
     }
