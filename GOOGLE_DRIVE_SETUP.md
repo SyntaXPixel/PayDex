@@ -39,7 +39,7 @@ PayDex uses Google Drive's private **`appDataFolder`** to back up your data into
 1. Go to **APIs & Services** -> **Credentials** -> **Create Credentials** -> **OAuth client ID**.
 2. Select **Application type**: **Android**.
 3. Enter these exact values for the default PayDex `debug.keystore`:
-   - **Package name**: `com.aistudio.paydex.vbrntb`
+   - **Package name**: `com.rheon.paydex`
    - **SHA-1 certificate fingerprint**:
      ```
      E3:E1:22:23:4E:27:1B:86:B1:DE:6C:C8:80:F9:B0:1C:B3:8E:14:91
@@ -60,17 +60,18 @@ PayDex uses Google Drive's private **`appDataFolder`** to back up your data into
 
 ## Important Note for Sharing With Friends
 - Every APK you share must be signed with the **same keystore** whose SHA-1 is registered in Step 4 (either the same `debug.keystore` or a shared release keystore).
-- If you later create a release keystore, add a second **Android OAuth client ID** with the same package name (`com.aistudio.paydex.vbrntb`) and that release keystore's SHA-1:
+- If you later create a release keystore, add a second **Android OAuth client ID** with the same package name (`com.rheon.paydex`) and that release keystore's SHA-1:
   ```bash
   keytool -list -v -keystore path/to/release.keystore -alias your_alias
   ```
+- **Upgrading from an older build**: Changing `applicationId` from `com.aistudio.paydex.vbrntb` to `com.rheon.paydex` installs as a new app. Export a backup JSON from the old app and import it in the new one (or restore via local backup JSON).
 
 ---
 
 ## Troubleshooting
 - **Error mentioning `DEVELOPER_ERROR` (code 10) or `API_NOT_CONNECTED` (code 16)**:
   - Confirm **Google Drive API** is enabled in the project.
-  - Double-check the package name is exactly `com.aistudio.paydex.vbrntb`.
+  - Double-check the package name is exactly `com.rheon.paydex`.
   - Verify the installed APK's signing SHA-1 matches your Android OAuth Client ID.
 - **"Access blocked: app has not completed Google verification"**:
   - Make sure the Gmail account you selected is added under **Test users** in the OAuth consent screen.
