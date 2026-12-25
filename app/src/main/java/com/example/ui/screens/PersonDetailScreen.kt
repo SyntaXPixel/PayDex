@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -242,15 +243,11 @@ fun PersonDetailScreen(
                                     Column {
                                         Text(
                                             text = c.name,
-                                            style = MaterialTheme.typography.headlineMedium,
+                                            style = MaterialTheme.typography.headlineSmall,
                                             color = OnSurface,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                        Text(
-                                            text = c.upiId,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = PrimaryPurple,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Black,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         if (c.phone.isNotBlank()) {
                                             Text(
@@ -266,13 +263,13 @@ fun PersonDetailScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         text = when {
-                                            netBalance > 0.01 -> "OWES YOU"
-                                            netBalance < -0.01 -> "YOU OWE"
-                                            else -> "STATUS"
+                                            netBalance > 0.01 -> "Owes you"
+                                            netBalance < -0.01 -> "You owe"
+                                            else -> "Balance"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = OnSurfaceVariant,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = if (abs(netBalance) < 0.01) "Settled" else "₹${df.format(abs(netBalance))}",
@@ -346,13 +343,39 @@ fun PersonDetailScreen(
                 // Split Shares Section
                 if (personShares.isNotEmpty()) {
                     item {
-                        Text(
-                            text = "SPLIT SHARES (${personShares.size})",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
-                            color = OnSurfaceVariant,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 8.dp, start = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, start = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.CallSplit,
+                                contentDescription = null,
+                                tint = OnSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Splits",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(SurfaceContainerHigh)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${personShares.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
 
                     items(personShares, key = { "ps_${it.id}" }) { share ->
@@ -369,13 +392,15 @@ fun PersonDetailScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = parentTx?.title ?: "Split Payment",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = parentTx?.title ?: "Split",
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = OnSurface,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (share.isSettled) "Settled share" else "Pending recovery",
+                                    text = if (share.isSettled) "Settled" else "Pending",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (share.isSettled) SoftSageText else AmberOwed
                                 )
@@ -412,13 +437,41 @@ fun PersonDetailScreen(
 
                 // Direct Transactions Section
                 item {
-                    Text(
-                        text = "TRANSACTION HISTORY (${personTransactions.size})",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
-                        color = OnSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp, start = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.History,
+                            contentDescription = null,
+                            tint = OnSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Activity",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OnSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (personTransactions.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(SurfaceContainerHigh)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${personTransactions.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (personTransactions.isEmpty()) {
@@ -488,7 +541,7 @@ fun PersonDetailScreen(
                                         modifier = Modifier
                                             .padding(top = 4.dp)
                                             .clip(CircleShape)
-                                            .background(GreenSettled.copy(alpha = 0.2f))
+                                            .background(GreenSettled)
                                             .clickable { viewModel.toggleTransactionSettled(tx) }
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
@@ -496,8 +549,8 @@ fun PersonDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = SoftSageText, modifier = Modifier.size(12.dp))
-                                            Text("Mark Settled", style = MaterialTheme.typography.labelSmall, color = SoftSageText, fontWeight = FontWeight.Bold)
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = PureBlack, modifier = Modifier.size(12.dp))
+                                            Text("Settle", style = MaterialTheme.typography.labelSmall, color = PureBlack, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }

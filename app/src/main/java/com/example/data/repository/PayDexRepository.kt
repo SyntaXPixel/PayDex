@@ -1,17 +1,22 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.BuildConfig
 import com.example.data.dao.TransactionDao
+import com.example.data.model.AppLockPrefs
 import com.example.data.model.AppSettings
 import com.example.data.model.ContactEntity
 import com.example.data.model.ContactItem
 import com.example.data.model.DrivePrefs
 import com.example.data.model.GroupEntity
+import com.example.data.model.SavedQrItem
 import com.example.data.model.SplitShareEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
 class PayDexRepository(
     private val dao: TransactionDao,
@@ -72,6 +77,7 @@ class PayDexRepository(
         val p = prefs ?: return UserProfile()
         return UserProfile(
             name = p.getString("user_name", "") ?: "",
+            phone = p.getString("user_phone", "") ?: "",
             upiId = p.getString("user_upi", "") ?: "",
             defaultApp = p.getString("default_app", "GPay") ?: "GPay",
             defaultAppPackage = p.getString("default_app_pkg", null)?.takeIf { it.isNotBlank() },
@@ -82,6 +88,7 @@ class PayDexRepository(
     fun saveUserProfile(profile: UserProfile) {
         prefs?.edit()?.apply {
             putString("user_name", profile.name)
+            putString("user_phone", profile.phone)
             putString("user_upi", profile.upiId)
             putString("default_app", profile.defaultApp)
             if (!profile.defaultAppPackage.isNullOrBlank()) {
@@ -96,6 +103,50 @@ class PayDexRepository(
             }
             apply()
         }
+    }
+
+    fun loadSavedQrs(): List<SavedQrItem> {
+        val raw = prefs?.getString("saved_qrs_json", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx ->
+                val o = arr.optJSONObject(idx) ?: return@mapNotNull null
+                val id = o.optString("id")
+                val payload = o.optString("rawPayload")
+                if (id.isBlank() || payload.isBlank()) return@mapNotNull null
+                SavedQrItem(
+                    id = id,
+                    appName = o.optString("appName", "UPI"),
+                    appPackage = if (o.has("appPackage") && !o.isNull("appPackage")) {
+                        o.optString("appPackage").takeIf { it.isNotBlank() }
+                    } else null,
+                    upiId = o.optString("upiId"),
+                    label = o.optString("label"),
+                    rawPayload = payload,
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                )
+            }.sortedByDescending { it.createdAt }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveSavedQrs(items: List<SavedQrItem>) {
+        val arr = JSONArray()
+        items.forEach { q ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", q.id)
+                    put("appName", q.appName)
+                    if (!q.appPackage.isNullOrBlank()) put("appPackage", q.appPackage)
+                    put("upiId", q.upiId)
+                    put("label", q.label)
+                    put("rawPayload", q.rawPayload)
+                    put("createdAt", q.createdAt)
+                }
+            )
+        }
+        prefs?.edit()?.putString("saved_qrs_json", arr.toString())?.apply()
     }
 
     fun loadCustomPaymentApps(): List<String> {
@@ -132,6 +183,7 @@ class PayDexRepository(
         val p = prefs ?: return DrivePrefs()
         return DrivePrefs(
             connected = p.getBoolean("drive_connected", false),
+            connectedEmail = p.getString("drive_connected_email", null)?.takeIf { it.isNotBlank() },
             autoBackup = p.getBoolean("drive_auto_backup", true),
             lastSyncedAt = p.getLong("drive_last_synced_at", 0L),
             lastBackupBytes = p.getLong("drive_last_backup_bytes", 0L)
@@ -142,13 +194,39 @@ class PayDexRepository(
         connected: Boolean,
         autoBackup: Boolean,
         lastSyncedAt: Long,
-        lastBackupBytes: Long
+        lastBackupBytes: Long,
+        connectedEmail: String? = loadDrivePrefs().connectedEmail
     ) {
+        prefs?.edit()?.apply {
+            putBoolean("drive_connected", connected)
+            if (!connectedEmail.isNullOrBlank()) {
+                putString("drive_connected_email", connectedEmail)
+            } else {
+                remove("drive_connected_email")
+            }
+            putBoolean("drive_auto_backup", autoBackup)
+            putLong("drive_last_synced_at", lastSyncedAt)
+            putLong("drive_last_backup_bytes", lastBackupBytes)
+            apply()
+        }
+    }
+
+    fun loadAppLockPrefs(): AppLockPrefs {
+        val p = prefs ?: return AppLockPrefs()
+        return AppLockPrefs(
+            enabled = p.getBoolean("app_lock_enabled", false),
+            pinSalt = p.getString("app_lock_pin_salt", "") ?: "",
+            pinHash = p.getString("app_lock_pin_hash", "") ?: "",
+            biometricEnabled = p.getBoolean("app_lock_biometric", false)
+        )
+    }
+
+    fun saveAppLockPrefs(lock: AppLockPrefs) {
         prefs?.edit()
-            ?.putBoolean("drive_connected", connected)
-            ?.putBoolean("drive_auto_backup", autoBackup)
-            ?.putLong("drive_last_synced_at", lastSyncedAt)
-            ?.putLong("drive_last_backup_bytes", lastBackupBytes)
+            ?.putBoolean("app_lock_enabled", lock.enabled)
+            ?.putString("app_lock_pin_salt", lock.pinSalt)
+            ?.putString("app_lock_pin_hash", lock.pinHash)
+            ?.putBoolean("app_lock_biometric", lock.biometricEnabled)
             ?.apply()
     }
 
@@ -168,6 +246,8 @@ class PayDexRepository(
             splitShares = dao.getAllSplitSharesOnce(),
             contacts = dao.getAllContactsOnce(),
             groups = dao.getAllGroupsOnce(),
+            savedQrs = loadSavedQrs(),
+            appVersion = BuildConfig.VERSION_NAME,
             savedAt = System.currentTimeMillis()
         )
     }
@@ -181,6 +261,7 @@ class PayDexRepository(
         saveUserProfile(snapshot.profile)
         saveAppSettings(snapshot.settings.copy(setupCompleted = true))
         saveCustomPaymentApps(snapshot.customApps)
+        saveSavedQrs(snapshot.savedQrs)
     }
 
     suspend fun saveActiveAccountSnapshot(): Boolean {

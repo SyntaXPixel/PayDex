@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -307,33 +308,89 @@ fun ScannerScreen(
         )
 
         // Header
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            IconButton(
-                onClick = { viewModel.navigateBack() },
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceContainerHigh)
-                    .testTag("scanner_back_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OnSurface)
+                IconButton(
+                    onClick = { viewModel.navigateBack() },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceContainerHigh)
+                        .testTag("scanner_back_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OnSurface)
+                }
+
+                Text(
+                    text = "Scan",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OnSurface,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Box(modifier = Modifier.size(44.dp))
             }
 
-            Text(
-                text = "Scan",
-                style = MaterialTheme.typography.headlineMedium,
-                color = OnSurface,
-                fontWeight = FontWeight.ExtraBold
-            )
+            // Compact Scan | My QRs pill toggle
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(SurfaceContainerHigh.copy(alpha = 0.92f))
+                    .border(1.dp, OutlineVariant.copy(alpha = 0.35f), CircleShape)
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(PrimaryPurple)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Scan",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SurfaceWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
-            Box(modifier = Modifier.size(44.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .bentoClickable(scaleDown = 0.95f) { viewModel.openMyQrs() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .testTag("scanner_my_qrs_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.QrCode2,
+                        contentDescription = "My QRs",
+                        tint = OnSurface,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "My QRs",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = OnSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
         // Viewfinder

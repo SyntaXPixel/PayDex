@@ -386,16 +386,8 @@ fun PaymentDetailScreen(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
-                            if (tx.payeeUpiId.isNotBlank()) {
-                                Text(
-                                    text = tx.payeeUpiId,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = contentSubtle,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
 
-                            // Classification Tag under Payee & UPI: Self, Individuals, or Group - {groupname}
+                            // Classification Tag under Payee Name: Self, Individuals, or Group - {groupname}
                             val isSplit = tx.transactionType == "SPLIT"
                             val isGroupSplit = isSplit && !tx.groupId.isNullOrBlank()
 
@@ -793,7 +785,7 @@ fun PaymentDetailScreen(
                     }
                 }
 
-                // Split Insight Section (Yellow Border & Accent) - Only for Split Transactions
+                // Full-bleed Solid Yellow Split Insight Bento Card (matches blue & green bento cards)
                 if (tx.transactionType == "SPLIT") {
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -801,67 +793,82 @@ fun PaymentDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
-                            .background(SurfaceContainer)
-                            .border(1.5.dp, BrandYellow, RoundedCornerShape(24.dp))
+                            .background(AmberOwed)
+                            .topographicTexture(Color.Black.copy(alpha = 0.08f))
                             .clickable { viewModel.openSplitBreakdown(tx.id) }
-                            .padding(22.dp)
+                            .padding(20.dp)
                             .testTag("split_insight_drilldown")
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Split Insight",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = OnSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = "Drilldown",
-                                    tint = BrandYellow,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Recovery Progress",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = OnSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = "$settledPct% Settled",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = BrandYellow,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-
-                                // Recovery Progress Bar
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(CircleShape)
-                                        .background(SurfaceWhite.copy(alpha = 0.12f))
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(animatedSplitProgress)
-                                            .height(8.dp)
+                                            .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(BrandYellow)
+                                            .background(PureBlack.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.CallSplit,
+                                            contentDescription = "Split",
+                                            tint = PureBlack,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Split Insight",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = PureBlack,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = "$settledPct% settled",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = PureBlack.copy(alpha = 0.80f),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(PureBlack.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = "Open split",
+                                        tint = PureBlack,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
+                            }
+
+                            // Recovery Progress Bar (high contrast dark fill on yellow)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(CircleShape)
+                                    .background(PureBlack.copy(alpha = 0.16f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(animatedSplitProgress)
+                                        .height(8.dp)
+                                        .clip(CircleShape)
+                                        .background(PureBlack)
+                                )
                             }
                         }
                     }

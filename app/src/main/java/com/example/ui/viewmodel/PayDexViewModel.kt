@@ -6,11 +6,14 @@ import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.data.model.AppLockPrefs
 import com.example.data.model.AppSettings
 import com.example.data.model.ContactEntity
 import com.example.data.model.ContactItem
 import com.example.data.model.GroupEntity
 import com.example.data.model.GroupItem
+import com.example.data.model.SavedQrItem
 import com.example.data.model.SplitShareEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.UserProfile
@@ -20,9 +23,13 @@ import com.example.data.repository.PayDexRepository
 import com.example.util.AudioRecorderHelper
 import com.example.util.AudioRecorderManager
 import com.example.util.DriveAuthOutcome
+import com.example.util.DriveDeleteResult
 import com.example.util.DriveDownloadResult
+import com.example.util.DriveListResult
 import com.example.util.DriveUploadResult
 import com.example.util.GoogleDriveBackupHelper
+import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -57,6 +64,7 @@ enum class ScreenState {
     SPLIT_PAYMENT,
     JOURNAL,
     ANALYTICS,
+    MY_QRS,
     PAYMENT_DETAIL,
     SPLIT_BREAKDOWN
 }
@@ -137,11 +145,28 @@ data class ContactBalanceSummary(
 
 data class DriveSyncState(
     val connected: Boolean = false,
+    val connectedEmail: String? = null,
     val autoBackup: Boolean = true,
     val isBusy: Boolean = false,
     val lastSyncedAt: Long = 0L,
     val lastBackupBytes: Long = 0L,
     val lastError: String? = null
+)
+
+data class DriveBackupProfileInfo(
+    val profileId: String,
+    val name: String,
+    val entryCount: Int,
+    val modifiedAt: Long,
+    val fileId: String,
+    val appVersion: String
+)
+
+data class AppLockState(
+    val enabled: Boolean = false,
+    val hasPin: Boolean = false,
+    val biometricEnabled: Boolean = false,
+    val isUnlocked: Boolean = true
 )
 
 class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
@@ -218,10 +243,14 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     private val _savedAccounts = MutableStateFlow<List<LocalAccount>>(repository.accountManager.listAccounts())
     val savedAccounts: StateFlow<List<LocalAccount>> = _savedAccounts.asStateFlow()
 
+    private val _savedQrs = MutableStateFlow<List<SavedQrItem>>(repository.loadSavedQrs())
+    val savedQrs: StateFlow<List<SavedQrItem>> = _savedQrs.asStateFlow()
+
     private val _driveSyncState = MutableStateFlow(
         repository.loadDrivePrefs().let {
             DriveSyncState(
                 connected = it.connected,
+                connectedEmail = it.connectedEmail,
                 autoBackup = it.autoBackup,
                 lastSyncedAt = it.lastSyncedAt,
                 lastBackupBytes = it.lastBackupBytes
@@ -229,6 +258,25 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
     )
     val driveSyncState: StateFlow<DriveSyncState> = _driveSyncState.asStateFlow()
+
+    private val _driveFoundProfiles = MutableStateFlow<List<DriveBackupProfileInfo>>(emptyList())
+    val driveFoundProfiles: StateFlow<List<DriveBackupProfileInfo>> = _driveFoundProfiles.asStateFlow()
+
+    private val _showDriveFoundProfilesDialog = MutableStateFlow(false)
+    val showDriveFoundProfilesDialog: StateFlow<Boolean> = _showDriveFoundProfilesDialog.asStateFlow()
+
+    private var _appLockPrefs: AppLockPrefs = repository.loadAppLockPrefs()
+    private val _appLockState = MutableStateFlow(
+        AppLockState(
+            enabled = _appLockPrefs.enabled,
+            hasPin = _appLockPrefs.hasPin,
+            biometricEnabled = _appLockPrefs.biometricEnabled,
+            isUnlocked = !_appLockPrefs.enabled
+        )
+    )
+    val appLockState: StateFlow<AppLockState> = _appLockState.asStateFlow()
+
+    private var cachedDriveToken: String? = null
 
     private var backupJob: Job? = null
     private var driveAutoBackupJob: Job? = null
@@ -587,6 +635,295 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     fun openAnalytics() = navigateTo(ScreenState.ANALYTICS)
 
+    fun openMyQrs() = navigateTo(ScreenState.MY_QRS)
+
+    fun addSavedQr(item: SavedQrItem) {
+        val clean = item.copy(
+            id = item.id.ifBlank { "qr_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}" },
+            label = item.label.trim(),
+            upiId = item.upiId.trim(),
+            rawPayload = item.rawPayload.trim()
+        )
+        if (clean.rawPayload.isBlank()) return
+        val updated = listOf(clean) + _savedQrs.value.filterNot { it.id == clean.id }
+        _savedQrs.value = updated
+        repository.saveSavedQrs(updated)
+        scheduleOfflineBackup()
+        scheduleDriveAutoBackup()
+    }
+
+    fun deleteSavedQr(id: String) {
+        val updated = _savedQrs.value.filterNot { it.id == id }
+        _savedQrs.value = updated
+        repository.saveSavedQrs(updated)
+        scheduleOfflineBackup()
+        scheduleDriveAutoBackup()
+    }
+
+    fun isValidIndianPhone(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return true
+        val cleaned = trimmed.replace(Regex("[\\s\\-()]"), "")
+        return Regex("^(\\+?91)?[6-9]\\d{9}$").matches(cleaned)
+    }
+
+    // --- App Lock (optional single PIN + Fingerprint) ---
+    fun enableAppPin(pin: String) {
+        val clean = pin.trim()
+        if (clean.length < 4) return
+        val salt = generateLockSalt()
+        val hash = hashLockPin(clean, salt)
+        _appLockPrefs = _appLockPrefs.copy(
+            enabled = true,
+            pinSalt = salt,
+            pinHash = hash
+        )
+        repository.saveAppLockPrefs(_appLockPrefs)
+        _appLockState.value = AppLockState(
+            enabled = true,
+            hasPin = true,
+            biometricEnabled = _appLockPrefs.biometricEnabled,
+            isUnlocked = true
+        )
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        val shouldEnable = enabled || _appLockPrefs.hasPin
+        _appLockPrefs = _appLockPrefs.copy(
+            enabled = shouldEnable,
+            biometricEnabled = enabled
+        )
+        repository.saveAppLockPrefs(_appLockPrefs)
+        _appLockState.value = AppLockState(
+            enabled = _appLockPrefs.enabled,
+            hasPin = _appLockPrefs.hasPin,
+            biometricEnabled = _appLockPrefs.biometricEnabled,
+            isUnlocked = true
+        )
+    }
+
+    fun disableAppLock() {
+        _appLockPrefs = AppLockPrefs(enabled = false, pinSalt = "", pinHash = "", biometricEnabled = false)
+        repository.saveAppLockPrefs(_appLockPrefs)
+        _appLockState.value = AppLockState(enabled = false, hasPin = false, biometricEnabled = false, isUnlocked = true)
+    }
+
+    fun unlockWithPin(pin: String): Boolean {
+        if (!_appLockPrefs.hasPin) {
+            _appLockState.update { it.copy(isUnlocked = true) }
+            return true
+        }
+        val expected = hashLockPin(pin.trim(), _appLockPrefs.pinSalt)
+        val ok = expected == _appLockPrefs.pinHash
+        if (ok) _appLockState.update { it.copy(isUnlocked = true) }
+        return ok
+    }
+
+    fun unlockWithBiometric() {
+        _appLockState.update { it.copy(isUnlocked = true) }
+    }
+
+    fun lockApp() {
+        if (_appLockPrefs.enabled) {
+            _appLockState.update { it.copy(isUnlocked = false) }
+        }
+    }
+
+    private fun generateLockSalt(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hashLockPin(pin: String, salt: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$salt:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    // --- Offline Profiles ("books") ---
+    fun createNewProfile(
+        name: String,
+        phone: String = "",
+        upiId: String = "",
+        defaultApp: String = _userProfile.value.defaultApp,
+        defaultAppPackage: String? = _userProfile.value.defaultAppPackage
+    ) {
+        viewModelScope.launch {
+            backupJob?.cancel()
+            // Persist current book before creating/switching
+            val prevId = _activeAccount.value?.id
+            if (!prevId.isNullOrBlank()) {
+                repository.accountManager.saveSnapshot(prevId, repository.captureSnapshot())
+            }
+            repository.clearAllData()
+            val book = repository.accountManager.createProfileBook(
+                displayName = name.trim().ifBlank { "Personal" },
+                phone = phone.trim(),
+                upiId = upiId.trim(),
+                defaultApp = defaultApp.ifBlank { "GPay" },
+                defaultAppPackage = defaultAppPackage,
+                appVersion = BuildConfig.VERSION_NAME
+            )
+            val newProfile = UserProfile(
+                name = book.displayName,
+                phone = book.phone,
+                upiId = book.upiId,
+                defaultApp = book.defaultApp,
+                defaultAppPackage = book.defaultAppPackage
+            )
+            _userProfile.value = newProfile
+            repository.saveUserProfile(newProfile)
+            _savedQrs.value = emptyList()
+            repository.saveSavedQrs(emptyList())
+            val settings = _appSettings.value.copy(setupCompleted = true)
+            _appSettings.value = settings
+            repository.saveAppSettings(settings)
+            _draftPayment.value = DraftPayment(
+                selectedApp = newProfile.defaultApp,
+                selectedAppPackage = newProfile.defaultAppPackage
+            )
+            repository.accountManager.saveSnapshot(book.id, repository.captureSnapshot())
+            refreshSavedAccounts()
+            _selectedTransactionId.value = null
+            _selectedContactId.value = null
+            _selectedGroupId.value = null
+            _screenBackStack.clear()
+            _currentScreen.value = ScreenState.HOME
+        }
+    }
+
+    fun switchProfile(profileId: String) {
+        if (profileId.isBlank() || profileId == _activeAccount.value?.id) return
+        viewModelScope.launch {
+            backupJob?.cancel()
+            val prevId = _activeAccount.value?.id
+            if (!prevId.isNullOrBlank()) {
+                repository.accountManager.saveSnapshot(prevId, repository.captureSnapshot())
+            }
+            val target = repository.accountManager.listAccounts().find { it.id == profileId } ?: return@launch
+            val snap = repository.accountManager.loadSnapshot(profileId)
+            if (snap != null) {
+                repository.restoreSnapshot(snap)
+                _userProfile.value = repository.loadUserProfile()
+                _appSettings.value = repository.loadAppSettings()
+                _customPaymentApps.value = repository.loadCustomPaymentApps()
+                _savedQrs.value = repository.loadSavedQrs()
+            } else {
+                repository.clearAllData()
+                val profile = UserProfile(
+                    name = target.displayName,
+                    phone = target.phone,
+                    upiId = target.upiId,
+                    defaultApp = target.defaultApp,
+                    defaultAppPackage = target.defaultAppPackage,
+                    avatarUrl = target.avatarUrl
+                )
+                _userProfile.value = profile
+                repository.saveUserProfile(profile)
+                _savedQrs.value = emptyList()
+                repository.saveSavedQrs(emptyList())
+            }
+            repository.accountManager.setActiveAccountId(target.id)
+            _draftPayment.value = DraftPayment(
+                selectedApp = _userProfile.value.defaultApp,
+                selectedAppPackage = _userProfile.value.defaultAppPackage
+            )
+            refreshSavedAccounts()
+            _selectedTransactionId.value = null
+            _selectedContactId.value = null
+            _selectedGroupId.value = null
+            _screenBackStack.clear()
+            _currentScreen.value = ScreenState.HOME
+        }
+    }
+
+    fun toggleProfileBackup(profileId: String, enabled: Boolean) {
+        repository.accountManager.setProfileBackupEnabled(profileId, enabled)
+        refreshSavedAccounts()
+    }
+
+    fun deleteProfileFromPhone(profileId: String) {
+        viewModelScope.launch {
+            val wasActive = _activeAccount.value?.id == profileId
+            repository.accountManager.deleteAccount(profileId)
+            refreshSavedAccounts()
+            if (wasActive) {
+                val next = _savedAccounts.value.firstOrNull()
+                if (next != null) {
+                    switchProfile(next.id)
+                } else {
+                    repository.clearAllData()
+                    val blank = UserProfile()
+                    _userProfile.value = blank
+                    repository.saveUserProfile(blank)
+                    _savedQrs.value = emptyList()
+                    repository.saveSavedQrs(emptyList())
+                    val reset = _appSettings.value.copy(setupCompleted = false)
+                    _appSettings.value = reset
+                    repository.saveAppSettings(reset)
+                    _showSettingsSheet.value = false
+                    _showSetupOverride.value = true
+                }
+            }
+        }
+    }
+
+    fun deleteProfileBackupOnly(
+        context: Context,
+        profileId: String,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runDelete: (String) -> Unit = { token ->
+            _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+            viewModelScope.launch {
+                when (val res = GoogleDriveBackupHelper.deleteProfileBackup(token, profileId)) {
+                    is DriveDeleteResult.Success -> {
+                        repository.accountManager.setProfileBackupEnabled(profileId, false)
+                        refreshSavedAccounts()
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                    }
+                    is DriveDeleteResult.Error -> {
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = res.message) }
+                    }
+                }
+            }
+        }
+        val token = cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            runDelete(token)
+        } else {
+            authorizeGoogleDrive(context, { onResolution?.invoke(it) }, runDelete)
+        }
+    }
+
+    fun deleteProfileEverywhere(
+        context: Context,
+        profileId: String,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runDelete: (String) -> Unit = { token ->
+            _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+            viewModelScope.launch {
+                when (val res = GoogleDriveBackupHelper.deleteProfileBackup(token, profileId)) {
+                    is DriveDeleteResult.Success -> {
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                        deleteProfileFromPhone(profileId)
+                    }
+                    is DriveDeleteResult.Error -> {
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = res.message) }
+                    }
+                }
+            }
+        }
+        val token = cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            runDelete(token)
+        } else {
+            authorizeGoogleDrive(context, { onResolution?.invoke(it) }, runDelete)
+        }
+    }
+
     fun navigateBack(): Boolean {
         if (_showReceiptViewerModal.value) {
             _showReceiptViewerModal.value = false
@@ -704,13 +1041,20 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             connected = state.connected,
             autoBackup = state.autoBackup,
             lastSyncedAt = state.lastSyncedAt,
-            lastBackupBytes = state.lastBackupBytes
+            lastBackupBytes = state.lastBackupBytes,
+            connectedEmail = state.connectedEmail
         )
     }
 
     private fun scheduleDriveAutoBackup() {
         val appCtx = repository.appContext ?: return
         if (!_driveSyncState.value.connected || !_driveSyncState.value.autoBackup) return
+        val activeAcc = _activeAccount.value
+        if (activeAcc != null) {
+            repository.accountManager.markProfileDirty(activeAcc.id)
+            refreshSavedAccounts()
+            if (!activeAcc.backupEnabled) return
+        }
         driveAutoBackupJob?.cancel()
         driveAutoBackupJob = viewModelScope.launch(Dispatchers.IO) {
             delay(15_000L)
@@ -720,7 +1064,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             // Silent check only — never pop consent UI automatically
             GoogleDriveBackupHelper.requestAuthorization(appCtx) { outcome ->
                 if (outcome is DriveAuthOutcome.Authorized) {
-                    performDriveUpload(outcome.accessToken, silent = true)
+                    cachedDriveToken = outcome.accessToken
+                    performDriveUpload(outcome.accessToken, _activeAccount.value?.id, silent = true)
                 }
             }
         }
@@ -735,6 +1080,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         GoogleDriveBackupHelper.requestAuthorization(context) { outcome ->
             when (outcome) {
                 is DriveAuthOutcome.Authorized -> {
+                    cachedDriveToken = outcome.accessToken
                     val updated = _driveSyncState.value.copy(
                         connected = true,
                         isBusy = false,
@@ -742,6 +1088,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     )
                     _driveSyncState.value = updated
                     persistDriveState(updated)
+                    fetchAndSaveDriveEmail(outcome.accessToken)
                     onAuthorized(outcome.accessToken)
                 }
                 is DriveAuthOutcome.NeedsResolution -> {
@@ -762,6 +1109,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     ) {
         when (val outcome = GoogleDriveBackupHelper.parseAuthorizationResult(context, data)) {
             is DriveAuthOutcome.Authorized -> {
+                cachedDriveToken = outcome.accessToken
                 val updated = _driveSyncState.value.copy(
                     connected = true,
                     isBusy = false,
@@ -769,6 +1117,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 )
                 _driveSyncState.value = updated
                 persistDriveState(updated)
+                fetchAndSaveDriveEmail(outcome.accessToken)
                 onAuthorized(outcome.accessToken)
             }
             is DriveAuthOutcome.NeedsResolution -> {
@@ -780,30 +1129,80 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
     }
 
-    fun backupToDrive(
+    private fun fetchAndSaveDriveEmail(accessToken: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val email = GoogleDriveBackupHelper.fetchConnectedEmail(accessToken)
+            if (!email.isNullOrBlank()) {
+                val updated = _driveSyncState.value.copy(connectedEmail = email)
+                _driveSyncState.value = updated
+                persistDriveState(updated)
+            }
+        }
+    }
+
+    fun backupProfileToDrive(
         context: Context,
-        accessToken: String? = null,
+        profileId: String? = null,
         onResolution: ((IntentSender) -> Unit)? = null
     ) {
-        if (!accessToken.isNullOrBlank()) {
-            performDriveUpload(accessToken, silent = false)
+        val targetId = profileId ?: _activeAccount.value?.id
+        val token = cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            performDriveUpload(token, targetId, silent = false)
             return
         }
         authorizeGoogleDrive(
             context = context,
             onResolution = { sender -> onResolution?.invoke(sender) },
-            onAuthorized = { token -> performDriveUpload(token, silent = false) }
+            onAuthorized = { freshToken -> performDriveUpload(freshToken, targetId, silent = false) }
         )
     }
 
-    private fun performDriveUpload(accessToken: String, silent: Boolean) {
+    fun backupToDrive(
+        context: Context,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val targetId = _activeAccount.value?.id
+        if (!accessToken.isNullOrBlank()) {
+            cachedDriveToken = accessToken
+            performDriveUpload(accessToken, targetId, silent = false)
+            return
+        }
+        authorizeGoogleDrive(
+            context = context,
+            onResolution = { sender -> onResolution?.invoke(sender) },
+            onAuthorized = { token -> performDriveUpload(token, targetId, silent = false) }
+        )
+    }
+
+    private fun performDriveUpload(accessToken: String, profileId: String?, silent: Boolean) {
         if (!silent) {
             _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val json = repository.accountManager.exportSnapshotJson(repository.captureSnapshot())
-            when (val result = GoogleDriveBackupHelper.uploadBackup(accessToken, json)) {
+            val activeId = _activeAccount.value?.id
+            val resolvedId = profileId ?: activeId ?: "personal"
+            val snapshot = if (profileId == null || profileId == activeId) {
+                repository.captureSnapshot().also {
+                    if (!activeId.isNullOrBlank()) repository.accountManager.saveSnapshot(activeId, it)
+                }
+            } else {
+                repository.accountManager.loadSnapshot(profileId) ?: repository.captureSnapshot()
+            }
+            val json = repository.accountManager.exportSnapshotJson(snapshot)
+            val result = GoogleDriveBackupHelper.uploadProfileBackup(
+                accessToken = accessToken,
+                profileId = resolvedId,
+                profileName = snapshot.profile.name.ifBlank { "Personal" },
+                entryCount = snapshot.transactions.size,
+                appVersion = BuildConfig.VERSION_NAME,
+                json = json
+            )
+            when (result) {
                 is DriveUploadResult.Success -> {
+                    repository.accountManager.markProfileBackedUp(resolvedId, result.syncedAt, BuildConfig.VERSION_NAME)
+                    refreshSavedAccounts()
                     val updated = _driveSyncState.value.copy(
                         connected = true,
                         isBusy = false,
@@ -815,6 +1214,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     persistDriveState(updated)
                 }
                 is DriveUploadResult.Error -> {
+                    repository.accountManager.markProfileBackupFailed(resolvedId)
+                    refreshSavedAccounts()
                     _driveSyncState.update {
                         it.copy(
                             isBusy = false,
@@ -826,66 +1227,218 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
     }
 
+    fun refreshDriveFoundProfiles(
+        context: Context,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runList: (String) -> Unit = { token ->
+            _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+            viewModelScope.launch(Dispatchers.IO) {
+                when (val res = GoogleDriveBackupHelper.listBackupProfiles(token)) {
+                    is DriveListResult.Success -> {
+                        val infos = res.files.map { f ->
+                            DriveBackupProfileInfo(
+                                profileId = f.profileId,
+                                name = f.displayName,
+                                entryCount = f.entryCount,
+                                modifiedAt = f.modifiedAt,
+                                fileId = f.fileId,
+                                appVersion = f.appVersion
+                            )
+                        }
+                        _driveFoundProfiles.value = infos
+                        _showDriveFoundProfilesDialog.value = infos.isNotEmpty()
+                        _driveSyncState.update {
+                            it.copy(
+                                isBusy = false,
+                                lastError = if (infos.isEmpty()) "No PayDex backup found on Google Drive yet" else null
+                            )
+                        }
+                    }
+                    is DriveListResult.Error -> {
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = res.message) }
+                    }
+                }
+            }
+        }
+        val token = cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            runList(token)
+        } else {
+            authorizeGoogleDrive(context, { onResolution?.invoke(it) }, runList)
+        }
+    }
+
     fun restoreFromDrive(
         context: Context,
         accessToken: String? = null,
         onResolution: ((IntentSender) -> Unit)? = null
     ) {
         if (!accessToken.isNullOrBlank()) {
-            performDriveRestore(accessToken)
+            cachedDriveToken = accessToken
+            scanOrRestoreDrive(accessToken)
             return
         }
         authorizeGoogleDrive(
             context = context,
             onResolution = { sender -> onResolution?.invoke(sender) },
-            onAuthorized = { token -> performDriveRestore(token) }
+            onAuthorized = { token -> scanOrRestoreDrive(token) }
         )
     }
 
-    private fun performDriveRestore(accessToken: String) {
+    private fun scanOrRestoreDrive(accessToken: String) {
         _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
-        viewModelScope.launch {
-            when (val result = GoogleDriveBackupHelper.downloadBackup(accessToken)) {
-                is DriveDownloadResult.Success -> {
-                    val snap = repository.accountManager.importSnapshotJson(result.json)
-                    if (snap == null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            when (val listRes = GoogleDriveBackupHelper.listBackupProfiles(accessToken)) {
+                is DriveListResult.Success -> {
+                    if (listRes.files.isEmpty()) {
                         _driveSyncState.update {
-                            it.copy(isBusy = false, lastError = "Invalid backup file on Google Drive")
+                            it.copy(isBusy = false, lastError = "No PayDex backup found on Google Drive yet")
                         }
                         return@launch
                     }
-                    repository.restoreSnapshot(snap)
+                    val infos = listRes.files.map { f ->
+                        DriveBackupProfileInfo(
+                            profileId = f.profileId,
+                            name = f.displayName,
+                            entryCount = f.entryCount,
+                            modifiedAt = f.modifiedAt,
+                            fileId = f.fileId,
+                            appVersion = f.appVersion
+                        )
+                    }
+                    _driveFoundProfiles.value = infos
+                    _showDriveFoundProfilesDialog.value = true
+                    _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                }
+                is DriveListResult.Error -> {
+                    _driveSyncState.update { it.copy(isBusy = false, lastError = listRes.message) }
+                }
+            }
+        }
+    }
+
+    fun restoreDriveProfilesKeepAlongside(
+        context: Context,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val run: (String) -> Unit = { token -> performRestoreDriveList(token, replaceLocal = false) }
+        val token = cachedDriveToken
+        if (!token.isNullOrBlank()) run(token)
+        else authorizeGoogleDrive(context, { onResolution?.invoke(it) }, run)
+    }
+
+    fun restoreDriveProfilesReplaceLocal(
+        context: Context,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val run: (String) -> Unit = { token -> performRestoreDriveList(token, replaceLocal = true) }
+        val token = cachedDriveToken
+        if (!token.isNullOrBlank()) run(token)
+        else authorizeGoogleDrive(context, { onResolution?.invoke(it) }, run)
+    }
+
+    fun leaveDriveProfilesInBackup() {
+        _showDriveFoundProfilesDialog.value = false
+    }
+
+    private fun performRestoreDriveList(accessToken: String, replaceLocal: Boolean) {
+        val foundList = _driveFoundProfiles.value
+        if (foundList.isEmpty()) {
+            _showDriveFoundProfilesDialog.value = false
+            return
+        }
+        _showDriveFoundProfilesDialog.value = false
+        _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+
+        viewModelScope.launch {
+            if (replaceLocal) {
+                repository.accountManager.listAccounts().forEach {
+                    repository.accountManager.deleteAccount(it.id)
+                }
+                repository.clearAllData()
+            } else {
+                // Save current local book first so nothing is lost
+                val activeId = _activeAccount.value?.id
+                if (!activeId.isNullOrBlank()) {
+                    repository.accountManager.saveSnapshot(activeId, repository.captureSnapshot())
+                }
+            }
+
+            val existingAccounts = repository.accountManager.listAccounts().associateBy { it.id }
+            var totalBytes = 0L
+            var lastRestoredId: String? = null
+
+            for (info in foundList) {
+                val dl = GoogleDriveBackupHelper.downloadFileById(accessToken, info.fileId)
+                if (dl !is DriveDownloadResult.Success) continue
+                val snap = repository.accountManager.importSnapshotJson(dl.json) ?: continue
+                totalBytes += dl.bytes
+
+                val localMatch = existingAccounts[info.profileId]
+                val finalId: String
+                val finalName: String
+                if (!replaceLocal && localMatch != null && localMatch.hasUnsyncedChanges) {
+                    // Never merge: preserve both by creating a clearly labeled copy
+                    finalId = "${info.profileId}_drive_${System.currentTimeMillis()}"
+                    finalName = "${snap.profile.name.ifBlank { info.name }} (copy from this phone)"
+                } else {
+                    finalId = info.profileId
+                    finalName = snap.profile.name.ifBlank { info.name }
+                }
+
+                val savedBook = repository.accountManager.createProfileBook(
+                    displayName = finalName,
+                    phone = snap.profile.phone,
+                    upiId = snap.profile.upiId,
+                    defaultApp = snap.profile.defaultApp,
+                    defaultAppPackage = snap.profile.defaultAppPackage,
+                    appVersion = snap.appVersion.ifBlank { info.appVersion },
+                    preferredId = finalId
+                )
+                repository.accountManager.saveSnapshot(
+                    savedBook.id,
+                    snap.copy(profile = snap.profile.copy(name = finalName))
+                )
+                repository.accountManager.markProfileBackedUp(
+                    savedBook.id,
+                    info.modifiedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    snap.appVersion.ifBlank { info.appVersion }
+                )
+                lastRestoredId = savedBook.id
+            }
+
+            if (lastRestoredId != null) {
+                val activeSnap = repository.accountManager.loadSnapshot(lastRestoredId)
+                if (activeSnap != null) {
+                    repository.restoreSnapshot(activeSnap)
                     _userProfile.value = repository.loadUserProfile()
                     _appSettings.value = repository.loadAppSettings()
                     _customPaymentApps.value = repository.loadCustomPaymentApps()
+                    _savedQrs.value = repository.loadSavedQrs()
                     _draftPayment.value = DraftPayment(
                         selectedApp = _userProfile.value.defaultApp,
                         selectedAppPackage = _userProfile.value.defaultAppPackage
                     )
-                    refreshSavedAccounts()
-                    _setupStartAtLogin.value = false
-                    _showSetupOverride.value = false
-                    _screenBackStack.clear()
-                    _currentScreen.value = ScreenState.HOME
-                    val updated = _driveSyncState.value.copy(
-                        connected = true,
-                        isBusy = false,
-                        lastSyncedAt = System.currentTimeMillis(),
-                        lastBackupBytes = result.bytes,
-                        lastError = null
-                    )
-                    _driveSyncState.value = updated
-                    persistDriveState(updated)
                 }
-                is DriveDownloadResult.NotFound -> {
-                    _driveSyncState.update {
-                        it.copy(isBusy = false, lastError = "No PayDex backup found on Google Drive yet")
-                    }
-                }
-                is DriveDownloadResult.Error -> {
-                    _driveSyncState.update {
-                        it.copy(isBusy = false, lastError = result.message)
-                    }
+                repository.accountManager.setActiveAccountId(lastRestoredId)
+                refreshSavedAccounts()
+                _setupStartAtLogin.value = false
+                _showSetupOverride.value = false
+                _screenBackStack.clear()
+                _currentScreen.value = ScreenState.HOME
+                val updated = _driveSyncState.value.copy(
+                    connected = true,
+                    isBusy = false,
+                    lastSyncedAt = System.currentTimeMillis(),
+                    lastBackupBytes = totalBytes,
+                    lastError = null
+                )
+                _driveSyncState.value = updated
+                persistDriveState(updated)
+            } else {
+                _driveSyncState.update {
+                    it.copy(isBusy = false, lastError = "Could not restore backup files from Drive")
                 }
             }
         }
@@ -902,12 +1455,11 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     fun disconnectDrive() {
         driveAutoBackupJob?.cancel()
-        val updated = DriveSyncState(
+        cachedDriveToken = null
+        val updated = _driveSyncState.value.copy(
             connected = false,
-            autoBackup = _driveSyncState.value.autoBackup,
+            connectedEmail = null,
             isBusy = false,
-            lastSyncedAt = 0L,
-            lastBackupBytes = 0L,
             lastError = null
         )
         _driveSyncState.value = updated
@@ -1090,16 +1642,31 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         name: String,
         upiId: String,
         defaultApp: String,
-        defaultAppPackage: String? = _userProfile.value.defaultAppPackage
+        defaultAppPackage: String? = _userProfile.value.defaultAppPackage,
+        phone: String = _userProfile.value.phone
     ) {
+        val cleanName = name.trim().ifBlank { "Personal" }
         val updatedProfile = _userProfile.value.copy(
-            name = name.trim(),
+            name = cleanName,
+            phone = phone.trim(),
             upiId = upiId.trim(),
             defaultApp = defaultApp.ifBlank { "GPay" },
             defaultAppPackage = defaultAppPackage?.takeIf { it.isNotBlank() }
         )
         _userProfile.value = updatedProfile
         repository.saveUserProfile(updatedProfile)
+        if (_activeAccount.value == null) {
+            val book = repository.accountManager.createProfileBook(
+                displayName = cleanName,
+                phone = updatedProfile.phone,
+                upiId = updatedProfile.upiId,
+                defaultApp = updatedProfile.defaultApp,
+                defaultAppPackage = updatedProfile.defaultAppPackage,
+                appVersion = BuildConfig.VERSION_NAME
+            )
+            _activeAccount.value = book
+            _savedAccounts.value = repository.accountManager.listAccounts()
+        }
         _draftPayment.update {
             it.copy(
                 selectedApp = updatedProfile.defaultApp,
@@ -1205,10 +1772,13 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         upiId: String,
         defaultApp: String,
         defaultAppPackage: String? = _userProfile.value.defaultAppPackage,
-        avatarUrl: String? = _userProfile.value.avatarUrl
+        avatarUrl: String? = _userProfile.value.avatarUrl,
+        phone: String = _userProfile.value.phone,
+        closeSheet: Boolean = true
     ) {
         val updated = _userProfile.value.copy(
             name = name.trim(),
+            phone = phone.trim(),
             upiId = upiId.trim(),
             defaultApp = defaultApp.ifBlank { "GPay" },
             defaultAppPackage = defaultAppPackage?.takeIf { it.isNotBlank() },
@@ -1222,7 +1792,20 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 selectedAppPackage = updated.defaultAppPackage
             )
         }
-        _showProfileSheet.value = false
+        _activeAccount.value?.let { acc ->
+            repository.accountManager.updateProfileBook(
+                acc.copy(
+                    displayName = updated.name.ifBlank { acc.displayName },
+                    phone = updated.phone,
+                    upiId = updated.upiId,
+                    defaultApp = updated.defaultApp,
+                    defaultAppPackage = updated.defaultAppPackage,
+                    avatarUrl = updated.avatarUrl
+                )
+            )
+            refreshSavedAccounts()
+        }
+        if (closeSheet) _showProfileSheet.value = false
         scheduleOfflineBackup()
     }
 

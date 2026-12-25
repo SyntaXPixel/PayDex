@@ -103,10 +103,21 @@ data class GroupItem(
 
 data class UserProfile(
     val name: String = "",
+    val phone: String = "",
     val upiId: String = "",
     val defaultApp: String = "GPay",
     val defaultAppPackage: String? = null,
     val avatarUrl: String? = null
+)
+
+data class SavedQrItem(
+    val id: String,
+    val appName: String,
+    val appPackage: String? = null,
+    val upiId: String,
+    val label: String = "",
+    val rawPayload: String,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 data class AppSettings(
@@ -119,7 +130,17 @@ data class AppSettings(
 
 data class DrivePrefs(
     val connected: Boolean = false,
+    val connectedEmail: String? = null,
     val autoBackup: Boolean = true,
     val lastSyncedAt: Long = 0L,
     val lastBackupBytes: Long = 0L
 )
+
+data class AppLockPrefs(
+    val enabled: Boolean = false,
+    val pinSalt: String = "",
+    val pinHash: String = "",
+    val biometricEnabled: Boolean = false
+) {
+    val hasPin: Boolean get() = pinHash.isNotBlank()
+}

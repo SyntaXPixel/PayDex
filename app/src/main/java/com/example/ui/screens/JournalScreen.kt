@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,11 +24,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -104,6 +107,7 @@ import java.util.Locale
 @Composable
 fun JournalScreen(
     viewModel: PayDexViewModel,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val transactions by viewModel.filteredTransactions.collectAsStateWithLifecycle()
@@ -136,24 +140,24 @@ fun JournalScreen(
             .fillMaxSize()
             .background(amoledCanvas())
     ) {
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 152.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 152.dp)
         ) {
-            // Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp)
-                    .staggeredEntrance(0),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            item(key = "journal_top_bar") {
+                // Top Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp)
+                        .staggeredEntrance(0),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 Text(
                     text = "Journal",
                     style = MaterialTheme.typography.headlineLarge,
@@ -530,9 +534,10 @@ fun JournalScreen(
                     }
                 }
             }
+            } // end journal_top_bar item
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (transactions.isEmpty()) {
+            if (transactions.isEmpty()) {
+                item(key = "journal_empty_state") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -582,8 +587,10 @@ fun JournalScreen(
                             }
                         }
                     }
-                } else {
-                    transactions.forEachIndexed { index, tx ->
+                }
+            } else {
+                itemsIndexed(transactions, key = { _, tx -> tx.id }) { index, tx ->
+                    Box(modifier = Modifier.padding(bottom = 12.dp)) {
                         JournalActivityCard(
                             transaction = tx,
                             index = index,

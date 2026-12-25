@@ -2,11 +2,11 @@ package com.example
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -53,6 +55,7 @@ import com.example.data.db.AppDatabase
 import com.example.data.repository.PayDexRepository
 import com.example.ui.screens.AddIndividualSheet
 import com.example.ui.screens.AnalyticsScreen
+import com.example.ui.screens.AppLockOverlay
 import com.example.ui.screens.BentoLedgerScreen
 import com.example.ui.screens.CreateGroupSheet
 import com.example.ui.screens.EnterAmountScreen
@@ -60,6 +63,7 @@ import com.example.ui.screens.GroupDetailScreen
 import com.example.ui.screens.GroupsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JournalScreen
+import com.example.ui.screens.MyQrsScreen
 import com.example.ui.screens.NotificationsCenterSheet
 import com.example.ui.screens.PaymentDetailScreen
 import com.example.ui.screens.PaymentSuccessDialog
@@ -89,7 +93,7 @@ import com.example.ui.theme.amoledSurface
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.ui.viewmodel.ScreenState
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -137,13 +141,20 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     val showNotificationsSheet by viewModel.showNotificationsSheet.collectAsStateWithLifecycle()
     val showSwitchPayeeSheet by viewModel.showSwitchPayeeSheet.collectAsStateWithLifecycle()
     val showReceiptViewerModal by viewModel.showReceiptViewerModal.collectAsStateWithLifecycle()
+    val appLockState by viewModel.appLockState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val rootTabs = remember {
         setOf(ScreenState.HOME, ScreenState.JOURNAL, ScreenState.PEOPLE, ScreenState.GROUPS)
     }
+    // Hoisted scroll states so switching tabs or visiting details NEVER resets scroll position
+    val homeScrollState = rememberScrollState()
+    val journalListState = rememberLazyListState()
+    val peopleListState = rememberLazyListState()
+    val groupsListState = rememberLazyListState()
     val canvasColor = amoledCanvas()
+    val showAppLock = !showSetup && appLockState.enabled && !appLockState.isUnlocked
 
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { msg ->
@@ -157,7 +168,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     }
 
     // Predictive back / custom navigation backstack handler
-    BackHandler(enabled = !showSetup && (currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal)) {
+    BackHandler(enabled = !showSetup && !showAppLock && (currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal)) {
         viewModel.navigateBack()
     }
 
@@ -258,16 +269,17 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                             label = "screen_transition"
                         ) { screen ->
                             when (screen) {
-                                ScreenState.HOME -> HomeScreen(viewModel = viewModel)
+                                ScreenState.HOME -> HomeScreen(viewModel = viewModel, scrollState = homeScrollState)
                                 ScreenState.SCANNER -> ScannerScreen(viewModel = viewModel)
+                                ScreenState.MY_QRS -> MyQrsScreen(viewModel = viewModel)
                                 ScreenState.ENTER_AMOUNT -> EnterAmountScreen(viewModel = viewModel)
                                 ScreenState.RECORD_CASH -> RecordCashScreen(viewModel = viewModel)
-                                ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel)
-                                ScreenState.GROUPS -> GroupsScreen(viewModel = viewModel)
+                                ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel, listState = peopleListState)
+                                ScreenState.GROUPS -> GroupsScreen(viewModel = viewModel, listState = groupsListState)
                                 ScreenState.SELECT_GROUP -> SelectGroupScreen(viewModel = viewModel)
                                 ScreenState.SELECT_INDIVIDUALS -> SelectIndividualsScreen(viewModel = viewModel)
                                 ScreenState.SPLIT_PAYMENT -> SplitPaymentScreen(viewModel = viewModel)
-                                ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel)
+                                ScreenState.JOURNAL -> JournalScreen(viewModel = viewModel, listState = journalListState)
                                 ScreenState.ANALYTICS -> AnalyticsScreen(viewModel = viewModel)
                                 ScreenState.PAYMENT_DETAIL -> PaymentDetailScreen(viewModel = viewModel)
                                 ScreenState.SPLIT_BREAKDOWN -> SplitBreakdownScreen(viewModel = viewModel)
@@ -354,6 +366,20 @@ fun PayDexApp(viewModel: PayDexViewModel) {
 
             if (showReceiptViewerModal) {
                 ReceiptViewerModal(viewModel = viewModel)
+            }
+
+            // App Lock Overlay (PIN + Fingerprint) above app content
+            AnimatedVisibility(
+                visible = showAppLock,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(180))
+            ) {
+                AppLockOverlay(
+                    biometricEnabled = appLockState.biometricEnabled,
+                    hasPin = appLockState.hasPin,
+                    onUnlockWithPin = { pin -> viewModel.unlockWithPin(pin) },
+                    onBiometricUnlocked = { viewModel.unlockWithBiometric() }
+                )
             }
         }
     }

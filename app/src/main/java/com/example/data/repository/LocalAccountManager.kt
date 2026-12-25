@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.model.AppSettings
 import com.example.data.model.ContactEntity
 import com.example.data.model.GroupEntity
+import com.example.data.model.SavedQrItem
 import com.example.data.model.SplitShareEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.UserProfile
@@ -18,17 +19,24 @@ data class LocalAccount(
     val id: String,
     val displayName: String,
     val identifier: String,
+    val phone: String = "",
     val upiId: String = "",
     val defaultApp: String = "GPay",
     val defaultAppPackage: String? = null,
     val avatarUrl: String? = null,
     val pinSalt: String = "",
     val pinHash: String = "",
+    val backupEnabled: Boolean = true,
+    val lastBackedUpAt: Long = 0L,
+    val hasUnsyncedChanges: Boolean = false,
+    val lastBackupStatus: String = "Offline only",
     val transactionCount: Int = 0,
     val contactCount: Int = 0,
+    val appVersion: String = "",
     val lastSavedAt: Long = System.currentTimeMillis()
 ) {
     val hasPin: Boolean get() = pinHash.isNotBlank()
+    val entryCount: Int get() = transactionCount
 }
 
 data class AccountSnapshot(
@@ -39,6 +47,8 @@ data class AccountSnapshot(
     val splitShares: List<SplitShareEntity>,
     val contacts: List<ContactEntity>,
     val groups: List<GroupEntity>,
+    val savedQrs: List<SavedQrItem> = emptyList(),
+    val appVersion: String = "",
     val savedAt: Long = System.currentTimeMillis()
 )
 
@@ -88,16 +98,22 @@ class LocalAccountManager(private val context: Context?) {
                     id = obj.optString("id"),
                     displayName = obj.optString("displayName"),
                     identifier = obj.optString("identifier"),
+                    phone = obj.optString("phone"),
                     upiId = obj.optString("upiId"),
                     defaultApp = obj.optString("defaultApp", "GPay").ifBlank { "GPay" },
                     defaultAppPackage = obj.optString("defaultAppPackage").takeIf { it.isNotBlank() },
                     avatarUrl = obj.optString("avatarUrl").takeIf { it.isNotBlank() },
                     pinSalt = obj.optString("pinSalt"),
                     pinHash = obj.optString("pinHash"),
+                    backupEnabled = obj.optBoolean("backupEnabled", true),
+                    lastBackedUpAt = obj.optLong("lastBackedUpAt", 0L),
+                    hasUnsyncedChanges = obj.optBoolean("hasUnsyncedChanges", false),
+                    lastBackupStatus = obj.optString("lastBackupStatus", "Offline only").ifBlank { "Offline only" },
                     transactionCount = obj.optInt("transactionCount", 0),
                     contactCount = obj.optInt("contactCount", 0),
+                    appVersion = obj.optString("appVersion"),
                     lastSavedAt = obj.optLong("lastSavedAt", 0L)
-                ).takeIf { it.id.isNotBlank() && it.identifier.isNotBlank() }
+                ).takeIf { it.id.isNotBlank() && (it.identifier.isNotBlank() || it.displayName.isNotBlank()) }
             }.sortedByDescending { it.lastSavedAt }
         } catch (_: Exception) {
             emptyList()
@@ -114,6 +130,94 @@ class LocalAccountManager(private val context: Context?) {
         val norm = normalizeIdentifier(identifier)
         if (norm.isBlank()) return null
         return listAccounts().find { normalizeIdentifier(it.identifier) == norm }
+    }
+
+    fun createProfileBook(
+        displayName: String,
+        phone: String = "",
+        upiId: String = "",
+        defaultApp: String = "GPay",
+        defaultAppPackage: String? = null,
+        appVersion: String = "",
+        preferredId: String? = null
+    ): LocalAccount {
+        val cleanName = displayName.trim().ifBlank { "Personal" }
+        val cleanPhone = phone.trim()
+        val now = System.currentTimeMillis()
+        val accountId = preferredId?.takeIf { it.isNotBlank() }
+            ?: "book_${now}_${cleanName.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "").take(8).ifBlank { "p" }}"
+        val identifier = cleanPhone.ifBlank { accountId }
+        val account = LocalAccount(
+            id = accountId,
+            displayName = cleanName,
+            identifier = identifier,
+            phone = cleanPhone,
+            upiId = upiId.trim(),
+            defaultApp = defaultApp.ifBlank { "GPay" },
+            defaultAppPackage = defaultAppPackage?.takeIf { it.isNotBlank() },
+            backupEnabled = true,
+            lastBackedUpAt = 0L,
+            hasUnsyncedChanges = false,
+            lastBackupStatus = "Offline only",
+            transactionCount = 0,
+            contactCount = 0,
+            appVersion = appVersion,
+            lastSavedAt = now
+        )
+        saveAccounts(listAccounts().filterNot { it.id == account.id } + account)
+        setActiveAccountId(account.id)
+        return account
+    }
+
+    fun updateProfileBook(account: LocalAccount) {
+        upsertAccount(account)
+    }
+
+    fun setProfileBackupEnabled(profileId: String, enabled: Boolean) {
+        val existing = listAccounts().find { it.id == profileId } ?: return
+        upsertAccount(
+            existing.copy(
+                backupEnabled = enabled,
+                lastBackupStatus = when {
+                    !enabled -> "Offline only"
+                    existing.lastBackedUpAt > 0L && !existing.hasUnsyncedChanges -> "Backed up"
+                    existing.hasUnsyncedChanges -> "Changes not backed up"
+                    else -> "Offline only"
+                }
+            )
+        )
+    }
+
+    fun markProfileDirty(profileId: String) {
+        val existing = listAccounts().find { it.id == profileId } ?: return
+        upsertAccount(
+            existing.copy(
+                hasUnsyncedChanges = true,
+                lastBackupStatus = if (existing.backupEnabled) "Changes not backed up" else "Offline only"
+            )
+        )
+    }
+
+    fun markProfileBackedUp(profileId: String, syncedAt: Long, appVersion: String) {
+        val existing = listAccounts().find { it.id == profileId } ?: return
+        upsertAccount(
+            existing.copy(
+                lastBackedUpAt = syncedAt,
+                hasUnsyncedChanges = false,
+                lastBackupStatus = "Backed up",
+                appVersion = appVersion.ifBlank { existing.appVersion }
+            )
+        )
+    }
+
+    fun markProfileBackupFailed(profileId: String) {
+        val existing = listAccounts().find { it.id == profileId } ?: return
+        upsertAccount(
+            existing.copy(
+                hasUnsyncedChanges = true,
+                lastBackupStatus = "Backup failed"
+            )
+        )
     }
 
     fun createAccount(
@@ -200,12 +304,14 @@ class LocalAccountManager(private val context: Context?) {
                 upsertAccount(
                     existing.copy(
                         displayName = snapshot.profile.name.ifBlank { existing.displayName },
+                        phone = snapshot.profile.phone.ifBlank { existing.phone },
                         upiId = snapshot.profile.upiId,
                         defaultApp = snapshot.profile.defaultApp.ifBlank { existing.defaultApp },
                         defaultAppPackage = snapshot.profile.defaultAppPackage,
                         avatarUrl = snapshot.profile.avatarUrl,
                         transactionCount = snapshot.transactions.size,
                         contactCount = snapshot.contacts.size,
+                        appVersion = snapshot.appVersion.ifBlank { existing.appVersion },
                         lastSavedAt = snapshot.savedAt
                     )
                 )
@@ -257,14 +363,20 @@ class LocalAccountManager(private val context: Context?) {
                     put("id", acc.id)
                     put("displayName", acc.displayName)
                     put("identifier", acc.identifier)
+                    put("phone", acc.phone)
                     put("upiId", acc.upiId)
                     put("defaultApp", acc.defaultApp)
                     if (!acc.defaultAppPackage.isNullOrBlank()) put("defaultAppPackage", acc.defaultAppPackage)
                     if (!acc.avatarUrl.isNullOrBlank()) put("avatarUrl", acc.avatarUrl)
                     put("pinSalt", acc.pinSalt)
                     put("pinHash", acc.pinHash)
+                    put("backupEnabled", acc.backupEnabled)
+                    put("lastBackedUpAt", acc.lastBackedUpAt)
+                    put("hasUnsyncedChanges", acc.hasUnsyncedChanges)
+                    put("lastBackupStatus", acc.lastBackupStatus)
                     put("transactionCount", acc.transactionCount)
                     put("contactCount", acc.contactCount)
+                    put("appVersion", acc.appVersion)
                     put("lastSavedAt", acc.lastSavedAt)
                 }
             )
@@ -289,11 +401,13 @@ class LocalAccountManager(private val context: Context?) {
 
     private fun encodeSnapshot(snapshot: AccountSnapshot): String {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2)
+        root.put("appVersion", snapshot.appVersion)
         root.put("savedAt", snapshot.savedAt)
 
         root.put("profile", JSONObject().apply {
             put("name", snapshot.profile.name)
+            put("phone", snapshot.profile.phone)
             put("upiId", snapshot.profile.upiId)
             put("defaultApp", snapshot.profile.defaultApp)
             if (!snapshot.profile.defaultAppPackage.isNullOrBlank()) {
@@ -382,6 +496,20 @@ class LocalAccountManager(private val context: Context?) {
                     put("memberIdsCsv", g.memberIdsCsv)
                     put("colorHex", g.colorHex)
                     put("createdAt", g.createdAt)
+                })
+            }
+        })
+
+        root.put("savedQrs", JSONArray().apply {
+            snapshot.savedQrs.forEach { q ->
+                put(JSONObject().apply {
+                    put("id", q.id)
+                    put("appName", q.appName)
+                    if (!q.appPackage.isNullOrBlank()) put("appPackage", q.appPackage)
+                    put("upiId", q.upiId)
+                    put("label", q.label)
+                    put("rawPayload", q.rawPayload)
+                    put("createdAt", q.createdAt)
                 })
             }
         })
@@ -488,9 +616,34 @@ class LocalAccountManager(private val context: Context?) {
             }
         }
 
+        val savedQrs = mutableListOf<SavedQrItem>()
+        root.optJSONArray("savedQrs")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                val rawPayload = o.optString("rawPayload")
+                if (id.isNotBlank() && rawPayload.isNotBlank()) {
+                    savedQrs.add(
+                        SavedQrItem(
+                            id = id,
+                            appName = o.optString("appName", "UPI"),
+                            appPackage = if (o.has("appPackage") && !o.isNull("appPackage")) {
+                                o.optString("appPackage").takeIf { it.isNotBlank() }
+                            } else null,
+                            upiId = o.optString("upiId"),
+                            label = o.optString("label"),
+                            rawPayload = rawPayload,
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }
+
         return AccountSnapshot(
             profile = UserProfile(
                 name = pObj.optString("name"),
+                phone = pObj.optString("phone"),
                 upiId = pObj.optString("upiId"),
                 defaultApp = pObj.optString("defaultApp", "GPay").ifBlank { "GPay" },
                 defaultAppPackage = if (pObj.has("defaultAppPackage") && !pObj.isNull("defaultAppPackage")) {
@@ -512,6 +665,8 @@ class LocalAccountManager(private val context: Context?) {
             splitShares = splitShares,
             contacts = contacts,
             groups = groups,
+            savedQrs = savedQrs,
+            appVersion = root.optString("appVersion"),
             savedAt = root.optLong("savedAt", System.currentTimeMillis())
         )
     }

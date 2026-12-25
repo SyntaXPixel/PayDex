@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -114,7 +116,8 @@ private val LastCardShape = RoundedCornerShape(28.dp)
 @Composable
 fun HomeScreen(
     viewModel: PayDexViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState()
 ) {
     val owedToYou by viewModel.owedToYou.collectAsStateWithLifecycle()
     val youOwe by viewModel.youOwe.collectAsStateWithLifecycle()
@@ -136,7 +139,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp)
@@ -179,6 +182,30 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(neutralSurface(Color(0xFF1A1A1F)))
+                            .then(
+                                if (outlineOnly) Modifier.border(
+                                    1.dp,
+                                    OutlineVariant.copy(alpha = 0.7f),
+                                    CircleShape
+                                ) else Modifier
+                            )
+                            .bentoClickable(scaleDown = 0.92f) { viewModel.openMyQrs() }
+                            .testTag("home_my_qrs_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode2,
+                            contentDescription = "My QRs",
+                            tint = OnSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(40.dp)
