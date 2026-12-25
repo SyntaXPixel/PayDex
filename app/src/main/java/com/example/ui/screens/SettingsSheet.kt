@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
@@ -987,7 +988,7 @@ fun SettingsSheet(
                 }
             }
 
-            // 5. Compact Action Pills (Setup, Perms, Backup, Restore, CSV, Clear)
+            // 5. Compact Action Pills (Setup, Perms, Demo, Backup, Restore, CSV, Clear)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1005,14 +1006,16 @@ fun SettingsSheet(
                         label = "Perms $grantedPermsCount/4",
                         tint = if (grantedPermsCount == 4) SoftSageText else AmberOwed,
                         onClick = { showPermissionsPanel = !showPermissionsPanel },
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier.weight(1.25f)
                     )
                     CompactActionPill(
-                        icon = Icons.Filled.Save,
-                        label = "Backup",
-                        tint = SecondaryBlue,
-                        onClick = { viewModel.exportBackupJson(context) },
-                        modifier = Modifier.weight(1f)
+                        icon = Icons.Filled.AutoAwesome,
+                        label = "Demo",
+                        tint = AmberOwed,
+                        onClick = { viewModel.seedTestData() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_demo_data_button")
                     )
                 }
 
@@ -1104,6 +1107,13 @@ fun SettingsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CompactActionPill(
+                        icon = Icons.Filled.Save,
+                        label = "Backup",
+                        tint = SecondaryBlue,
+                        onClick = { viewModel.exportBackupJson(context) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactActionPill(
                         icon = Icons.Filled.FileUpload,
                         label = "Restore",
                         tint = PrimaryPurple,
@@ -1117,14 +1127,15 @@ fun SettingsSheet(
                         onClick = { viewModel.exportCsv(context) },
                         modifier = Modifier.weight(1f)
                     )
-                    CompactActionPill(
-                        icon = Icons.Filled.DeleteForever,
-                        label = "Clear",
-                        tint = ErrorColor,
-                        onClick = { showClearConfirm = true },
-                        modifier = Modifier.weight(1f)
-                    )
                 }
+
+                CompactActionPill(
+                    icon = Icons.Filled.DeleteForever,
+                    label = "Clear all data",
+                    tint = ErrorColor,
+                    onClick = { showClearConfirm = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

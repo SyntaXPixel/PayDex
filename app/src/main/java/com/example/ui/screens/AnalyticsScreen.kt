@@ -465,18 +465,18 @@ fun AnalyticsScreen(
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top Bar: circular Back, centered "Analytics", circular + Add
+            // Top Bar: comfortable clearance below status bar, 48dp tonal Back & + Add buttons
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 2.dp)
+                    .padding(top = 18.dp, bottom = 12.dp)
                     .staggeredEntrance(0),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(neutralSurface(SurfaceContainerHigh))
                         .then(
@@ -491,7 +491,7 @@ fun AnalyticsScreen(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = OnSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
@@ -504,7 +504,7 @@ fun AnalyticsScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(neutralSurface(SurfaceContainerHigh))
                         .then(
@@ -519,7 +519,7 @@ fun AnalyticsScreen(
                         imageVector = Icons.Filled.Add,
                         contentDescription = "Add entry",
                         tint = OnSurface,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -605,6 +605,7 @@ fun AnalyticsScreen(
                                     )
                                     Box(
                                         modifier = Modifier
+                                            .height(40.dp)
                                             .clip(CircleShape)
                                             .background(pillBg)
                                             .bentoClickable(scaleDown = 0.94f) {
@@ -612,7 +613,7 @@ fun AnalyticsScreen(
                                                 selectedCategoryKey = null
                                                 selectedBucketIndex = null
                                             }
-                                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                                            .padding(horizontal = 24.dp)
                                             .testTag("analytics_period_${period.label.lowercase(Locale.US)}"),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -866,11 +867,103 @@ fun AnalyticsScreen(
                         }
                     }
 
+                    // Multi-color 2-up Bento Accent Row (breaks up purple/white monotony)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .staggeredEntrance(3),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(104.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(if (outlineOnly) TrueBlack else SecondaryBlue)
+                                .then(
+                                    if (outlineOnly) Modifier.border(1.2.dp, SecondaryBlue.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
+                                    else Modifier
+                                )
+                                .padding(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Peak Window",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (outlineOnly) SecondaryBlue else SurfaceWhite.copy(alpha = 0.82f),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Column {
+                                    Text(
+                                        text = peakBucket?.let { formatCompactRupee(it.amount) } ?: "₹0",
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                                        color = SurfaceWhite,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = peakBucket?.rangeLabel ?: "—",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (outlineOnly) OnSurfaceVariant else SurfaceWhite.copy(alpha = 0.82f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(104.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(if (outlineOnly) TrueBlack else GreenSettled)
+                                .then(
+                                    if (outlineOnly) Modifier.border(1.2.dp, GreenSettled.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
+                                    else Modifier
+                                )
+                                .padding(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Top Method",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (outlineOnly) SoftSageText else PureBlack.copy(alpha = 0.72f),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Column {
+                                    Text(
+                                        text = topMethod?.method ?: "—",
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                                        color = if (outlineOnly) SoftSageText else PureBlack,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = topMethod?.let { "${formatCompactRupee(it.amount)} · ${it.percent}%" } ?: "No data",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (outlineOnly) OnSurfaceVariant else PureBlack.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // 3. Interactive Category Donut Card
                     AnalyticsSectionCard(
                         title = "Categories",
                         icon = Icons.Filled.PieChart,
-                        iconTint = PrimaryPurpleLight,
+                        iconTint = AmberOwed,
                         trailingLabel = if (activeCategorySlice != null) "Reset" else "Tap slice",
                         onTrailingClick = if (activeCategorySlice != null) {
                             { selectedCategoryKey = null }
@@ -1295,15 +1388,16 @@ private fun StackedBlockBarChart(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .bentoClickable(scaleDown = 0.94f) { onSelectBucket(idx) }
-                        .padding(vertical = 2.dp),
+                        .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Canvas(
                         modifier = Modifier
-                            .width(34.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
                             .height(stackHeight)
                     ) {
                         val bh = blockHeight.toPx()

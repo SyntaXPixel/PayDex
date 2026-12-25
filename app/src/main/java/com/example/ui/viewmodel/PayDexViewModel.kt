@@ -2514,6 +2514,219 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
     }
 
+    /**
+     * Populates realistic Indian UPI contacts, groups, splits, pending dues, and settled
+     * expenses across the last 45 days for manual UI & Analytics testing.
+     * Never called automatically on fresh install.
+     */
+    fun seedTestData() {
+        viewModelScope.launch {
+            repository.clearAllData()
+
+            val contacts = listOf(
+                ContactEntity("c_demo_riya", "Riya Sharma", "riya.sharma@okaxis", "+919820111201", null, "RS", "#7B5CF5"),
+                ContactEntity("c_demo_kabir", "Kabir Patel", "kabir.patel@ybl", "+919820111202", null, "KP", "#2B9BE8"),
+                ContactEntity("c_demo_ananya", "Ananya Rao", "ananya.rao@paytm", "+919820111203", null, "AR", "#6DD400"),
+                ContactEntity("c_demo_vikram", "Vikram Mehta", "vikram@ibl", "+919820111204", null, "VM", "#F5A623"),
+                ContactEntity("c_demo_sneha", "Sneha Nair", "sneha.nair@okicici", "+919820111205", null, "SN", "#F2541B"),
+                ContactEntity("c_demo_arjun", "Arjun Verma", "arjun.verma@axl", "+919820111206", null, "AV", "#9B7BFF")
+            )
+            contacts.forEach { repository.insertContact(it) }
+
+            val now = System.currentTimeMillis()
+            val dayMs = 86_400_000L
+
+            val groups = listOf(
+                GroupEntity("g_demo_flatmates", "Flatmates", "c_demo_riya,c_demo_kabir,c_demo_ananya", "#7B5CF5", now - 45 * dayMs),
+                GroupEntity("g_demo_goa", "Goa Trip", "c_demo_kabir,c_demo_vikram,c_demo_sneha,c_demo_arjun", "#2B9BE8", now - 30 * dayMs),
+                GroupEntity("g_demo_lunch", "Office Lunch", "c_demo_riya,c_demo_vikram,c_demo_sneha", "#F5A623", now - 14 * dayMs)
+            )
+            groups.forEach { repository.insertGroup(it) }
+
+            val youName = _userProfile.value.name.ifBlank { "You" }
+            val youUpi = _userProfile.value.upiId
+
+            // 1. Today — Split Coffee (Office Lunch)
+            val tx1 = repository.insertTransaction(
+                TransactionEntity(
+                    title = "Third Wave Coffee", payeeName = "Third Wave Coffee", payeeUpiId = "thirdwave@okhdfc",
+                    amount = 1260.0, timestamp = now - 2 * 3_600_000L, paymentApp = "GPay", category = "Coffee",
+                    location = "Koregaon Park, Pune", latitude = 18.5362, longitude = 73.8940,
+                    note = "Afternoon team coffee", transactionType = "SPLIT", isOwedToUser = true, isSettled = false, groupId = "g_demo_lunch"
+                )
+            )
+            repository.insertSplitShares(
+                listOf(
+                    SplitShareEntity(transactionId = tx1, participantId = "c_demo_riya", participantName = "Riya Sharma", participantUpiId = "riya.sharma@okaxis", shareAmount = 315.0, isSettled = true),
+                    SplitShareEntity(transactionId = tx1, participantId = "c_demo_vikram", participantName = "Vikram Mehta", participantUpiId = "vikram@ibl", shareAmount = 315.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx1, participantId = "c_demo_sneha", participantName = "Sneha Nair", participantUpiId = "sneha.nair@okicici", shareAmount = 315.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx1, participantId = "you", participantName = youName, participantUpiId = youUpi, shareAmount = 315.0, isSettled = true, isCurrentUser = true)
+                )
+            )
+
+            // 2. Day 1 — Solo Groceries
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Zepto Groceries", payeeName = "Zepto", payeeUpiId = "zepto@icici",
+                    amount = 845.0, timestamp = now - 1 * dayMs, paymentApp = "Slice", category = "Groceries",
+                    location = "Baner, Pune", latitude = 18.5590, longitude = 73.7868,
+                    note = "Weekly essentials", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 3. Day 2 — Pending Receivable (Owed)
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Airport Cab Share", payeeName = "Kabir Patel", payeeUpiId = "kabir.patel@ybl",
+                    amount = 650.0, timestamp = now - 2 * dayMs, paymentApp = "Paytm", category = "Transport",
+                    location = "FC Road, Pune", latitude = 18.5204, longitude = 73.8567,
+                    note = "Cab back from airport", transactionType = "PENDING", isOwedToUser = true, isSettled = false
+                )
+            )
+
+            // 4. Day 3 — Solo Food & Drink
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Vaishali South Indian", payeeName = "Vaishali Restaurant", payeeUpiId = "vaishali@okaxis",
+                    amount = 540.0, timestamp = now - 3 * dayMs, paymentApp = "GPay", category = "Food & Drink",
+                    location = "FC Road, Pune", latitude = 18.5204, longitude = 73.8567,
+                    note = "SPDP & filter coffee", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 5. Day 4 — Pending Payable (Owe)
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "IMAX Movie Tickets", payeeName = "Vikram Mehta", payeeUpiId = "vikram@ibl",
+                    amount = 920.0, timestamp = now - 4 * dayMs, paymentApp = "BHIM", category = "Entertainment",
+                    location = "Viman Nagar, Pune", latitude = 18.5679, longitude = 73.9143,
+                    note = "Weekend movie night", transactionType = "PENDING", isOwedToUser = false, isSettled = false
+                )
+            )
+
+            // 6. Day 5 — Split Dinner (Flatmates)
+            val tx6 = repository.insertTransaction(
+                TransactionEntity(
+                    title = "Flat Dinner & Drinks", payeeName = "Effingut", payeeUpiId = "effingut@hdfcbank",
+                    amount = 3200.0, timestamp = now - 5 * dayMs, paymentApp = "GPay", category = "Food & Drink",
+                    location = "Koregaon Park, Pune", latitude = 18.5362, longitude = 73.8940,
+                    note = "Friday night dinner", transactionType = "SPLIT", isOwedToUser = true, isSettled = false, groupId = "g_demo_flatmates"
+                )
+            )
+            repository.insertSplitShares(
+                listOf(
+                    SplitShareEntity(transactionId = tx6, participantId = "c_demo_riya", participantName = "Riya Sharma", participantUpiId = "riya.sharma@okaxis", shareAmount = 800.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx6, participantId = "c_demo_kabir", participantName = "Kabir Patel", participantUpiId = "kabir.patel@ybl", shareAmount = 800.0, isSettled = true),
+                    SplitShareEntity(transactionId = tx6, participantId = "c_demo_ananya", participantName = "Ananya Rao", participantUpiId = "ananya.rao@paytm", shareAmount = 800.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx6, participantId = "you", participantName = youName, participantUpiId = youUpi, shareAmount = 800.0, isSettled = true, isCurrentUser = true)
+                )
+            )
+
+            // 7. Day 6 — Solo Cash Transport
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Auto Ride", payeeName = "Local Auto", payeeUpiId = "",
+                    amount = 210.0, timestamp = now - 6 * dayMs, paymentApp = "Cash", category = "Transport",
+                    location = "Zeal College Road, Pune", latitude = 18.4488, longitude = 73.8260,
+                    note = "Morning commute", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 8. Day 9 — Solo Utilities
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "MSEDCL Power Bill", payeeName = "MSEDCL", payeeUpiId = "msedcl@sbi",
+                    amount = 1860.0, timestamp = now - 9 * dayMs, paymentApp = "Kotak", category = "Utilities",
+                    location = "Shivajinagar, Pune", latitude = 18.5308, longitude = 73.8475,
+                    note = "Electricity bill", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 9. Day 12 — Split Goa Airbnb (Goa Trip)
+            val tx9 = repository.insertTransaction(
+                TransactionEntity(
+                    title = "Goa Airbnb Advance", payeeName = "Airbnb India", payeeUpiId = "airbnb@razorpay",
+                    amount = 12000.0, timestamp = now - 12 * dayMs, paymentApp = "Kotak", category = "Entertainment",
+                    location = "Viman Nagar, Pune", latitude = 18.5679, longitude = 73.9143,
+                    note = "Villa deposit for 5", transactionType = "SPLIT", isOwedToUser = true, isSettled = false, groupId = "g_demo_goa"
+                )
+            )
+            repository.insertSplitShares(
+                listOf(
+                    SplitShareEntity(transactionId = tx9, participantId = "c_demo_kabir", participantName = "Kabir Patel", participantUpiId = "kabir.patel@ybl", shareAmount = 2400.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx9, participantId = "c_demo_vikram", participantName = "Vikram Mehta", participantUpiId = "vikram@ibl", shareAmount = 2400.0, isSettled = true),
+                    SplitShareEntity(transactionId = tx9, participantId = "c_demo_sneha", participantName = "Sneha Nair", participantUpiId = "sneha.nair@okicici", shareAmount = 2400.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx9, participantId = "c_demo_arjun", participantName = "Arjun Verma", participantUpiId = "arjun.verma@axl", shareAmount = 2400.0, isSettled = true),
+                    SplitShareEntity(transactionId = tx9, participantId = "you", participantName = youName, participantUpiId = youUpi, shareAmount = 2400.0, isSettled = true, isCurrentUser = true)
+                )
+            )
+
+            // 10. Day 15 — Solo Shopping
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Westside Apparel", payeeName = "Westside", payeeUpiId = "westside@tata",
+                    amount = 2790.0, timestamp = now - 15 * dayMs, paymentApp = "Slice", category = "Shopping",
+                    location = "FC Road, Pune", latitude = 18.5204, longitude = 73.8567,
+                    note = "Casual shirts", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 11. Day 19 — Solo Coffee
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Blue Tokai Roast", payeeName = "Blue Tokai", payeeUpiId = "bluetokai@okaxis",
+                    amount = 480.0, timestamp = now - 19 * dayMs, paymentApp = "Paytm", category = "Coffee",
+                    location = "Koregaon Park, Pune", latitude = 18.5362, longitude = 73.8940,
+                    note = "Cold brew beans", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 12. Day 24 — Pending Receivable (Owed)
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "Birthday Gift Share", payeeName = "Sneha Nair", payeeUpiId = "sneha.nair@okicici",
+                    amount = 1150.0, timestamp = now - 24 * dayMs, paymentApp = "GPay", category = "Shopping",
+                    location = "Baner, Pune", latitude = 18.5590, longitude = 73.7868,
+                    note = "Group gift contribution", transactionType = "PENDING", isOwedToUser = true, isSettled = false
+                )
+            )
+
+            // 13. Day 32 — Solo Groceries
+            repository.insertTransaction(
+                TransactionEntity(
+                    title = "D-Mart Monthly", payeeName = "D-Mart", payeeUpiId = "dmart@hdfcbank",
+                    amount = 3420.0, timestamp = now - 32 * dayMs, paymentApp = "BHIM", category = "Groceries",
+                    location = "Baner, Pune", latitude = 18.5590, longitude = 73.7868,
+                    note = "Household restock", transactionType = "SOLO", isOwedToUser = false, isSettled = true
+                )
+            )
+
+            // 14. Day 41 — Split Rent (Flatmates)
+            val tx14 = repository.insertTransaction(
+                TransactionEntity(
+                    title = "Monthly Apartment Rent", payeeName = "Flat Landlord", payeeUpiId = "landlord@icici",
+                    amount = 24000.0, timestamp = now - 41 * dayMs, paymentApp = "Kotak", category = "Rent",
+                    location = "Shivajinagar, Pune", latitude = 18.5308, longitude = 73.8475,
+                    note = "Apartment rent split", transactionType = "SPLIT", isOwedToUser = true, isSettled = false, groupId = "g_demo_flatmates"
+                )
+            )
+            repository.insertSplitShares(
+                listOf(
+                    SplitShareEntity(transactionId = tx14, participantId = "c_demo_riya", participantName = "Riya Sharma", participantUpiId = "riya.sharma@okaxis", shareAmount = 6000.0, isSettled = true),
+                    SplitShareEntity(transactionId = tx14, participantId = "c_demo_kabir", participantName = "Kabir Patel", participantUpiId = "kabir.patel@ybl", shareAmount = 6000.0, isSettled = true),
+                    SplitShareEntity(transactionId = tx14, participantId = "c_demo_ananya", participantName = "Ananya Rao", participantUpiId = "ananya.rao@paytm", shareAmount = 6000.0, isSettled = false),
+                    SplitShareEntity(transactionId = tx14, participantId = "you", participantName = youName, participantUpiId = youUpi, shareAmount = 6000.0, isSettled = true, isCurrentUser = true)
+                )
+            )
+
+            _selectedTransactionId.value = null
+            _selectedContactId.value = null
+            _selectedGroupId.value = null
+            _showSettingsSheet.value = false
+            scheduleOfflineBackup()
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         recorderManager?.release()
