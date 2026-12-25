@@ -17,11 +17,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
@@ -51,21 +52,20 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -82,7 +82,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -94,9 +96,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.PayDexMotion
 import com.example.ui.components.PaymentAppsSheet
+import com.example.ui.components.bentoClickable
 import com.example.ui.theme.AmberOwed
 import com.example.ui.theme.ErrorColor
-import com.example.ui.theme.ErrorContainer
 import com.example.ui.theme.GreenSettled
 import com.example.ui.theme.LocalAmoledMode
 import com.example.ui.theme.LocalOutlineMode
@@ -111,7 +113,6 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
-import com.example.ui.theme.amoledBorder
 import com.example.ui.theme.neutralSurface
 import com.example.ui.viewmodel.DriveSyncState
 import com.example.ui.viewmodel.PayDexViewModel
@@ -124,7 +125,7 @@ private enum class DriveAction { CONNECT, BACKUP, RESTORE }
 
 private fun formatDriveStatus(state: DriveSyncState): String {
     if (state.isBusy) return "Syncing with Google Drive…"
-    if (!state.connected) return "Hidden app folder • Private"
+    if (!state.connected) return "Hidden private backup"
     if (state.lastSyncedAt <= 0L) return "Connected • Ready to back up"
 
     val diffMs = (System.currentTimeMillis() - state.lastSyncedAt).coerceAtLeast(0L)
@@ -157,11 +158,14 @@ fun SettingsSheet(
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     val amoled = LocalAmoledMode.current
     val outlineOnly = LocalOutlineMode.current
+
     var showClearConfirm by remember { mutableStateOf(false) }
     var showAllAppsSheet by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showDriveRestoreConfirm by remember { mutableStateOf(false) }
+    var showPermissionsPanel by remember { mutableStateOf(false) }
     var pendingDriveAction by remember { mutableStateOf<DriveAction?>(null) }
+    var localDriveError by remember { mutableStateOf<String?>(null) }
 
     val driveAuthLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -169,6 +173,7 @@ fun SettingsSheet(
         val action = pendingDriveAction
         pendingDriveAction = null
         if (result.resultCode == Activity.RESULT_OK && action != null) {
+            localDriveError = null
             viewModel.handleDriveAuthResult(
                 context = context,
                 data = result.data,
@@ -179,14 +184,31 @@ fun SettingsSheet(
                     }
                 }
             )
+        } else if (result.data != null) {
+            localDriveError = null
+            viewModel.handleDriveAuthResult(
+                context = context,
+                data = result.data,
+                onAuthorized = { token ->
+                    when (action) {
+                        DriveAction.CONNECT, DriveAction.BACKUP -> viewModel.backupToDrive(context, accessToken = token)
+                        DriveAction.RESTORE -> viewModel.restoreFromDrive(context, accessToken = token)
+                        null -> Unit
+                    }
+                }
+            )
+        } else if (action != null) {
+            localDriveError = "Google Drive sign-in didn't complete. Check SHA-1 & OAuth Client ID (see GOOGLE_DRIVE_SETUP.md)."
         }
     }
 
     fun launchDriveResolution(sender: android.content.IntentSender) {
         try {
+            localDriveError = null
             driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             pendingDriveAction = null
+            localDriveError = e.localizedMessage ?: "Could not open Google Drive sign-in."
         }
     }
 
@@ -207,6 +229,18 @@ fun SettingsSheet(
     fun hasPerm(perm: String) =
         ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
 
+    val permItems = listOf(
+        Triple(Icons.Filled.CameraAlt, "Camera", hasPerm(Manifest.permission.CAMERA)),
+        Triple(Icons.Filled.Mic, "Mic", hasPerm(Manifest.permission.RECORD_AUDIO)),
+        Triple(Icons.Filled.Contacts, "Contacts", hasPerm(Manifest.permission.READ_CONTACTS)),
+        Triple(
+            Icons.Filled.LocationOn,
+            "Location",
+            hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
+        )
+    )
+    val grantedPermsCount = permItems.count { it.third }
+
     fun openAppSettings() {
         try {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -219,661 +253,724 @@ fun SettingsSheet(
         }
     }
 
+    val defaultAppIcon = remember(installedApps, profile.defaultApp) {
+        installedApps.find { it.shortName.equals(profile.defaultApp, ignoreCase = true) }?.icon
+    }
+    val effectiveDriveError = driveState.lastError?.takeIf { it.isNotBlank() } ?: localDriveError
+
     ModalBottomSheet(
         onDismissRequest = { viewModel.closeSettingsSheet() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = if (amoled) TrueBlack else SurfaceDark,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header
+            // 1. Clean Minimal Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.2f))
-                            .then(
-                                if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape) else Modifier
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = "Settings",
-                            tint = PrimaryPurple,
-                            modifier = Modifier.size(22.dp)
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OnSurface,
+                    fontWeight = FontWeight.Black
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(neutralSurface(SurfaceContainerHigh))
+                        .then(
+                            if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.6f), CircleShape)
+                            else Modifier
                         )
-                    }
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = OnSurface,
-                        fontWeight = FontWeight.ExtraBold
+                        .bentoClickable(scaleDown = 0.9f) { viewModel.closeSettingsSheet() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = OnSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-
-                IconButton(onClick = { viewModel.closeSettingsSheet() }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = OnSurfaceVariant)
-                }
             }
 
-            // 0. Offline Account Card
-            SettingsSectionCard(title = "ACCOUNT", accent = SecondaryBlue) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(if (outlineOnly) TrueBlack else SecondaryBlue.copy(alpha = 0.2f))
-                                .then(if (outlineOnly) Modifier.border(1.dp, SecondaryBlue, CircleShape) else Modifier),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (activeAccount != null) Icons.Filled.CloudOff else Icons.Filled.Person,
-                                contentDescription = "Account",
-                                tint = SecondaryBlue,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = activeAccount?.displayName ?: profile.name.ifBlank { "Guest" },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = OnSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = activeAccount?.let { "${it.identifier} • Saved offline" } ?: "Sign in to save & restore offline",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OnSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = {
-                            if (activeAccount != null) showLogoutConfirm = true
-                            else viewModel.openSetup(startAtLogin = true)
-                        },
-                        shape = CircleShape,
-                        color = if (outlineOnly) TrueBlack else (if (activeAccount != null) AmberOwed else SecondaryBlue).copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, (if (activeAccount != null) AmberOwed else SecondaryBlue).copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (activeAccount != null) Icons.AutoMirrored.Filled.Logout else Icons.Filled.Person,
-                                contentDescription = null,
-                                tint = if (activeAccount != null) AmberOwed else SecondaryBlue,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (activeAccount != null) "Switch" else "Sign in",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (activeAccount != null) AmberOwed else SecondaryBlue,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 0b. Google Drive App-Data Cloud Backup
-            SettingsSectionCard(title = "GOOGLE DRIVE", accent = if (driveState.connected) GreenSettled else SecondaryBlue) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    ) {
-                        val iconAccent = if (driveState.connected) GreenSettled else SecondaryBlue
-                        val iconTint = if (driveState.connected) SoftSageText else SecondaryBlue
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(if (outlineOnly) TrueBlack else iconAccent.copy(alpha = 0.18f))
-                                .then(
-                                    if (outlineOnly) Modifier.border(1.dp, iconAccent.copy(alpha = 0.8f), CircleShape)
-                                    else Modifier
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (driveState.isBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = iconTint
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (driveState.connected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                                    contentDescription = "Google Drive",
-                                    tint = iconTint,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "Google Drive",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = OnSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = formatDriveStatus(driveState),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (driveState.connected && !driveState.isBusy) SoftSageText else OnSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (driveState.connected) {
-                        Surface(
-                            onClick = { if (!driveState.isBusy) viewModel.disconnectDrive() },
-                            shape = CircleShape,
-                            color = if (outlineOnly) TrueBlack else SurfaceContainerHigh,
-                            border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.4f))
-                        ) {
-                            Text(
-                                text = "Disconnect",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OnSurfaceVariant,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = !driveState.lastError.isNullOrBlank(),
-                    enter = fadeIn(tween(180)) + expandVertically(),
-                    exit = fadeOut(tween(140)) + shrinkVertically()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (outlineOnly) TrueBlack else ErrorContainer.copy(alpha = 0.28f))
-                            .border(1.dp, ErrorColor.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ErrorOutline,
-                            contentDescription = "Drive Error",
-                            tint = ErrorColor,
-                            modifier = Modifier.size(16.dp)
+            // 2. Hero Google Drive Card (bold full-color sculptural card with localized contour arcs)
+            val driveAccent = if (driveState.connected) PrimaryPurple else SecondaryBlue
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(if (outlineOnly) TrueBlack else driveAccent)
+                    .then(
+                        if (outlineOnly) Modifier.border(1.5.dp, driveAccent.copy(alpha = 0.85f), RoundedCornerShape(30.dp))
+                        else Modifier
+                    )
+            ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val center = Offset(size.width * 0.94f, size.height * 0.14f)
+                    listOf(52f, 80f, 110f).forEachIndexed { idx, r ->
+                        drawCircle(
+                            color = Color.White.copy(alpha = if (outlineOnly) 0.06f else (0.14f - idx * 0.03f)),
+                            radius = r.dp.toPx(),
+                            center = center,
+                            style = Stroke(width = 1.4.dp.toPx())
                         )
-                        Text(
-                            text = driveState.lastError.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ErrorColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable { viewModel.clearDriveError() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Dismiss error",
-                                tint = ErrorColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
                     }
                 }
 
-                if (!driveState.connected) {
-                    Surface(
-                        onClick = {
-                            if (!driveState.isBusy) {
-                                pendingDriveAction = DriveAction.CONNECT
-                                viewModel.authorizeGoogleDrive(
-                                    context = context,
-                                    onResolution = ::launchDriveResolution,
-                                    onAuthorized = { token ->
-                                        pendingDriveAction = null
-                                        viewModel.backupToDrive(context, accessToken = token)
-                                    }
-                                )
-                            }
-                        },
-                        enabled = !driveState.isBusy,
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (outlineOnly) TrueBlack else SecondaryBlue,
-                        border = if (outlineOnly) BorderStroke(1.dp, SecondaryBlue) else null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                            .testTag("drive_connect_button")
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CloudUpload,
-                                contentDescription = null,
-                                tint = if (outlineOnly) SecondaryBlue else SurfaceWhite,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(
-                                text = if (driveState.isBusy) "Connecting…" else "Connect Drive",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (outlineOnly) SecondaryBlue else SurfaceWhite,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (outlineOnly) 0.12f else 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (driveState.isBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.2.dp,
+                                        color = SurfaceWhite
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (driveState.connected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                        contentDescription = "Google Drive",
+                                        tint = SurfaceWhite,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            Column {
+                                Text(
+                                    text = "Google Drive",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = SurfaceWhite,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = formatDriveStatus(driveState),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SurfaceWhite.copy(alpha = 0.82f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (driveState.connected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.2f))
+                                    .bentoClickable(scaleDown = 0.9f) {
+                                        if (!driveState.isBusy) {
+                                            localDriveError = null
+                                            viewModel.disconnectDrive()
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.LinkOff,
+                                    contentDescription = "Disconnect Drive",
+                                    tint = SurfaceWhite,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Inline dismissible error banner
+                    AnimatedVisibility(
+                        visible = !effectiveDriveError.isNullOrBlank(),
+                        enter = fadeIn(tween(180)) + expandVertically(),
+                        exit = fadeOut(tween(140)) + shrinkVertically()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black.copy(alpha = 0.34f))
+                                .border(1.dp, ErrorColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = "Drive Error",
+                                tint = ErrorColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = effectiveDriveError.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SurfaceWhite,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        localDriveError = null
+                                        viewModel.clearDriveError()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Dismiss error",
+                                    tint = SurfaceWhite.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (!driveState.connected) {
                         Surface(
                             onClick = {
                                 if (!driveState.isBusy) {
-                                    pendingDriveAction = DriveAction.BACKUP
-                                    viewModel.backupToDrive(
+                                    localDriveError = null
+                                    pendingDriveAction = DriveAction.CONNECT
+                                    viewModel.authorizeGoogleDrive(
                                         context = context,
-                                        onResolution = ::launchDriveResolution
+                                        onResolution = ::launchDriveResolution,
+                                        onAuthorized = { token ->
+                                            pendingDriveAction = null
+                                            viewModel.backupToDrive(context, accessToken = token)
+                                        }
                                     )
                                 }
                             },
                             enabled = !driveState.isBusy,
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (outlineOnly) TrueBlack else PrimaryPurple,
-                            border = if (outlineOnly) BorderStroke(1.dp, PrimaryPurple) else null,
+                            shape = CircleShape,
+                            color = SurfaceWhite,
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .height(46.dp)
-                                .testTag("drive_backup_button")
+                                .testTag("drive_connect_button")
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.CloudUpload,
-                                    contentDescription = "Back up now",
-                                    tint = if (outlineOnly) PrimaryPurple else SurfaceWhite,
-                                    modifier = Modifier.size(17.dp)
+                                    contentDescription = null,
+                                    tint = PureBlack,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.size(6.dp))
+                                Spacer(modifier = Modifier.size(8.dp))
                                 Text(
-                                    text = "Back up now",
+                                    text = if (driveState.isBusy) "Connecting…" else "Connect Drive",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (outlineOnly) PrimaryPurple else SurfaceWhite,
-                                    fontWeight = FontWeight.Bold
+                                    color = PureBlack,
+                                    fontWeight = FontWeight.Black
                                 )
                             }
                         }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    if (!driveState.isBusy) {
+                                        localDriveError = null
+                                        pendingDriveAction = DriveAction.BACKUP
+                                        viewModel.backupToDrive(
+                                            context = context,
+                                            onResolution = ::launchDriveResolution
+                                        )
+                                    }
+                                },
+                                enabled = !driveState.isBusy,
+                                shape = CircleShape,
+                                color = SurfaceWhite,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .testTag("drive_backup_button")
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudUpload,
+                                        contentDescription = "Back up",
+                                        tint = PureBlack,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text(
+                                        text = "Back up",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = PureBlack,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
 
-                        Surface(
-                            onClick = {
-                                if (!driveState.isBusy) showDriveRestoreConfirm = true
-                            },
-                            enabled = !driveState.isBusy,
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (outlineOnly) TrueBlack else AmberOwed,
-                            border = if (outlineOnly) BorderStroke(1.dp, AmberOwed) else null,
+                            Surface(
+                                onClick = {
+                                    if (!driveState.isBusy) showDriveRestoreConfirm = true
+                                },
+                                enabled = !driveState.isBusy,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.22f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .testTag("drive_restore_button")
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDownload,
+                                        contentDescription = "Restore",
+                                        tint = SurfaceWhite,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text(
+                                        text = "Restore",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = SurfaceWhite,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+
+                        // Compact inline Auto-sync toggle
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .testTag("drive_restore_button")
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.Black.copy(alpha = 0.16f))
+                                .clickable { viewModel.setDriveAutoBackup(!driveState.autoBackup) }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Auto-sync after changes",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SurfaceWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Switch(
+                                checked = driveState.autoBackup,
+                                onCheckedChange = { viewModel.setDriveAutoBackup(it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = PureBlack,
+                                    checkedTrackColor = SurfaceWhite,
+                                    checkedBorderColor = SurfaceWhite,
+                                    uncheckedThumbColor = SurfaceWhite,
+                                    uncheckedTrackColor = Color.White.copy(alpha = 0.22f),
+                                    uncheckedBorderColor = Color.White.copy(alpha = 0.4f)
+                                ),
+                                modifier = Modifier.testTag("toggle_drive_auto_backup")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Compact Account Strip (borderless, super clean)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(neutralSurface(SurfaceContainerHigh))
+                            .then(
+                                if (outlineOnly) Modifier.border(1.dp, OutlineVariant.copy(alpha = 0.6f), CircleShape)
+                                else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (activeAccount != null) Icons.Filled.CloudDone else Icons.Filled.Person,
+                            contentDescription = "Account",
+                            tint = if (activeAccount != null) SoftSageText else OnSurface,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeAccount?.displayName ?: profile.name.ifBlank { "Guest" },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OnSurface,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = activeAccount?.let { "${it.identifier} • Offline profile" } ?: "Local offline profile",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                val isSignedIn = activeAccount != null
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (isSignedIn) AmberOwed else SecondaryBlue)
+                        .bentoClickable(scaleDown = 0.93f) {
+                            if (isSignedIn) showLogoutConfirm = true
+                            else viewModel.openSetup(startAtLogin = true)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSignedIn) Icons.AutoMirrored.Filled.Logout else Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = if (isSignedIn) PureBlack else SurfaceWhite,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (isSignedIn) "Switch" else "Sign in",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSignedIn) PureBlack else SurfaceWhite,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+
+            // 4. 2x2 Sculptural Bento Toggle Grid
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BentoToggleTile(
+                        icon = Icons.Filled.Contrast,
+                        label = "Pure Black",
+                        active = settings.amoledMode,
+                        accent = PrimaryPurple,
+                        onDarkText = SurfaceWhite,
+                        onClick = { viewModel.updateAmoledMode(!settings.amoledMode) },
+                        testTag = "toggle_amoled_mode",
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoToggleTile(
+                        icon = Icons.Filled.QrCode2,
+                        label = "Auto-learn QR",
+                        active = settings.autoLearnQrNames,
+                        accent = SecondaryBlue,
+                        onDarkText = SurfaceWhite,
+                        onClick = { viewModel.updateAutoLearnQrNames(!settings.autoLearnQrNames) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BentoToggleTile(
+                        icon = Icons.Filled.Vibration,
+                        label = "Haptics",
+                        active = settings.hapticsEnabled,
+                        accent = AmberOwed,
+                        onDarkText = PureBlack,
+                        onClick = { viewModel.updateHapticsEnabled(!settings.hapticsEnabled) },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // Default App Tile (shows real app icon + count!)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(neutralSurface(SurfaceContainer))
+                            .then(
+                                if (outlineOnly) Modifier.border(1.2.dp, GreenSettled.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
+                                else Modifier
+                            )
+                            .bentoClickable(scaleDown = 0.95f) { showAllAppsSheet = true }
+                            .padding(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().height(76.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CloudDownload,
-                                    contentDescription = "Restore",
-                                    tint = if (outlineOnly) AmberOwed else PureBlack,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
+                                if (defaultAppIcon != null) {
+                                    Image(
+                                        bitmap = defaultAppIcon,
+                                        contentDescription = profile.defaultApp,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(GreenSettled.copy(alpha = 0.2f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (profile.defaultApp.equals("Cash", true)) Icons.Filled.Payments else Icons.Filled.AccountBalanceWallet,
+                                            contentDescription = profile.defaultApp,
+                                            tint = SoftSageText,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.1f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${installedApps.size}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Column {
                                 Text(
-                                    text = "Restore",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (outlineOnly) AmberOwed else PureBlack,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Default App",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = OnSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = profile.defaultApp.ifBlank { "Cash" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = OnSurface,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
-
-                    HorizontalDivider(
-                        color = OutlineVariant.copy(alpha = 0.22f),
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
-
-                    SettingsToggleRow(
-                        icon = Icons.Filled.Sync,
-                        accent = SecondaryBlue,
-                        title = "Auto-backup",
-                        subtitle = "Sync quietly after changes",
-                        checked = driveState.autoBackup,
-                        onCheckedChange = { viewModel.setDriveAutoBackup(it) },
-                        testTag = "toggle_drive_auto_backup"
-                    )
                 }
-            }
 
-            // 1. Display: Pure Black + Outline Mode (simple on/off!)
-            SettingsSectionCard(title = "DISPLAY", accent = PrimaryPurple) {
-                SettingsToggleRow(
-                    icon = Icons.Filled.Contrast,
-                    accent = PrimaryPurple,
-                    title = "Pure Black",
-                    subtitle = "True #000000 background",
-                    checked = settings.amoledMode,
-                    onCheckedChange = { viewModel.updateAmoledMode(it) },
-                    testTag = "toggle_amoled_mode"
-                )
-
+                // Compact Outline Mode chip slides in cleanly when Pure Black is ON
                 AnimatedVisibility(
                     visible = settings.amoledMode,
                     enter = fadeIn(tween(180)) + expandVertically(),
                     exit = fadeOut(tween(140)) + shrinkVertically()
                 ) {
-                    Column {
-                        HorizontalDivider(
-                            color = OutlineVariant.copy(alpha = 0.22f),
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                        SettingsToggleRow(
-                            icon = Icons.Filled.BorderOuter,
-                            accent = PrimaryPurple,
-                            title = "Outline",
-                            subtitle = "Minimal colored outlines",
-                            checked = settings.outlineMode,
-                            onCheckedChange = { viewModel.updateOutlineMode(it) },
-                            testTag = "toggle_outline_mode"
-                        )
+                    val active = settings.outlineMode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (active) TrueBlack else SurfaceContainer)
+                            .border(
+                                width = 1.dp,
+                                color = if (active) PrimaryPurple else Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .bentoClickable(scaleDown = 0.97f) { viewModel.updateOutlineMode(!active) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("toggle_outline_mode"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.BorderOuter,
+                                contentDescription = "Outline mode",
+                                tint = if (active) PrimaryPurple else OnSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Outline mode",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) PrimaryPurple else Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (active) "ON" else "OFF",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = if (active) SurfaceWhite else OnSurfaceVariant,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
                     }
                 }
             }
 
-            // 2. Smart & Feedback
-            SettingsSectionCard(title = "EXPERIENCE", accent = SecondaryBlue) {
-                SettingsToggleRow(
-                    icon = Icons.Filled.QrCode2,
-                    accent = SecondaryBlue,
-                    title = "Auto-learn QR",
-                    subtitle = "Remember custom names",
-                    checked = settings.autoLearnQrNames,
-                    onCheckedChange = { viewModel.updateAutoLearnQrNames(it) }
-                )
-                HorizontalDivider(
-                    color = OutlineVariant.copy(alpha = 0.22f),
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-                SettingsToggleRow(
-                    icon = Icons.Filled.Vibration,
-                    accent = AmberOwed,
-                    title = "Haptics",
-                    subtitle = "Tactile response on taps",
-                    checked = settings.hapticsEnabled,
-                    onCheckedChange = { viewModel.updateHapticsEnabled(it) }
-                )
-            }
-
-            // 3. Default Payment App (Real Installed UPI Apps + Real Icons + Count)
-            SettingsSectionCard(title = "DEFAULT APP (${installedApps.size})", accent = GreenSettled) {
+            // 5. Compact Action Pills (Setup, Perms, Backup, Restore, CSV, Clear)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${installedApps.size} apps detected",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OnSurfaceVariant
-                    )
-                    Surface(
-                        onClick = { showAllAppsSheet = true },
-                        shape = CircleShape,
-                        color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, PrimaryPurple.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = "View all",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PrimaryPurple,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val appOptions = buildList {
-                        add("Cash" to null)
-                        installedApps.forEach { add(it.shortName to it.icon) }
-                    }
-                    appOptions.forEach { (app, iconBmp) ->
-                        val selected = profile.defaultApp == app
-                        val bg by animateColorAsState(
-                            targetValue = when {
-                                outlineOnly -> TrueBlack
-                                selected -> PrimaryPurple
-                                amoled -> Color(0xFF141414)
-                                else -> SurfaceContainerHigh
-                            },
-                            animationSpec = tween(PayDexMotion.DURATION_QUICK),
-                            label = "def_app_bg"
-                        )
-                        Surface(
-                            onClick = { viewModel.updateUserProfile(profile.name, profile.upiId, app) },
-                            shape = CircleShape,
-                            color = bg,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (selected) PrimaryPurple else OutlineVariant.copy(alpha = 0.35f)
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    CompactActionPill(
+                        icon = Icons.Filled.RocketLaunch,
+                        label = "Setup",
+                        tint = PrimaryPurple,
+                        onClick = { viewModel.openSetup() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactActionPill(
+                        icon = Icons.Filled.Shield,
+                        label = "Perms $grantedPermsCount/4",
+                        tint = if (grantedPermsCount == 4) SoftSageText else AmberOwed,
+                        onClick = { showPermissionsPanel = !showPermissionsPanel },
+                        modifier = Modifier.weight(1.2f)
+                    )
+                    CompactActionPill(
+                        icon = Icons.Filled.Save,
+                        label = "Backup",
+                        tint = SecondaryBlue,
+                        onClick = { viewModel.exportBackupJson(context) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Expandable inline permissions strip
+                AnimatedVisibility(
+                    visible = showPermissionsPanel,
+                    enter = fadeIn(tween(180)) + expandVertically(),
+                    exit = fadeOut(tween(140)) + shrinkVertically()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(neutralSurface(SurfaceContainer))
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        permItems.forEach { (icon, label, granted) ->
+                            val chipTint = if (granted) SoftSageText else AmberOwed
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (granted) GreenSettled.copy(alpha = 0.14f) else AmberOwed.copy(alpha = 0.14f))
+                                    .clickable { openAppSettings() }
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                if (iconBmp != null) {
-                                    Image(
-                                        bitmap = iconBmp,
-                                        contentDescription = app,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clip(RoundedCornerShape(5.dp))
-                                    )
-                                }
+                                Icon(icon, contentDescription = label, tint = chipTint, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = app,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected && !outlineOnly) SurfaceWhite else if (selected) PrimaryPurple else OnSurfaceVariant,
-                                    fontWeight = FontWeight.Bold
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = chipTint,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            // 4. Permissions & Setup
-            SettingsSectionCard(title = "PERMISSIONS & SETUP", accent = AmberOwed) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PermissionRow(Icons.Filled.CameraAlt, "Camera", hasPerm(Manifest.permission.CAMERA)) { openAppSettings() }
-                    PermissionRow(Icons.Filled.Mic, "Microphone", hasPerm(Manifest.permission.RECORD_AUDIO)) { openAppSettings() }
-                    PermissionRow(Icons.Filled.Contacts, "Contacts", hasPerm(Manifest.permission.READ_CONTACTS)) { openAppSettings() }
-                    PermissionRow(
-                        Icons.Filled.LocationOn,
-                        "Location",
-                        hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
-                    ) { openAppSettings() }
-
-                    HorizontalDivider(color = OutlineVariant.copy(alpha = 0.22f))
-
-                    Surface(
-                        onClick = { viewModel.openSetup() },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, PrimaryPurple.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.RocketLaunch, contentDescription = "Setup", tint = PrimaryPurple, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text("Open Setup", style = MaterialTheme.typography.labelLarge, color = PrimaryPurple, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // 5. Data Management & Offline Backup
-            SettingsSectionCard(title = "DATA & BACKUP", accent = GreenSettled) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        onClick = { viewModel.exportBackupJson(context) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (outlineOnly) TrueBlack else SecondaryBlue.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, SecondaryBlue.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.Save, contentDescription = "Backup JSON", tint = SecondaryBlue, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Backup", style = MaterialTheme.typography.labelLarge, color = SecondaryBlue, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Surface(
+                    CompactActionPill(
+                        icon = Icons.Filled.FileUpload,
+                        label = "Restore",
+                        tint = PrimaryPurple,
                         onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "text/*")) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (outlineOnly) TrueBlack else PrimaryPurple.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, PrimaryPurple.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.FileUpload, contentDescription = "Restore JSON", tint = PrimaryPurple, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Restore", style = MaterialTheme.typography.labelLarge, color = PrimaryPurple, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactActionPill(
+                        icon = Icons.Filled.FileDownload,
+                        label = "CSV",
+                        tint = SoftSageText,
                         onClick = { viewModel.exportCsv(context) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (outlineOnly) TrueBlack else GreenSettled.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, GreenSettled.copy(alpha = if (outlineOnly) 0.85f else 0.35f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Export CSV", tint = SoftSageText, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Export CSV", style = MaterialTheme.typography.labelLarge, color = SoftSageText, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Surface(
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactActionPill(
+                        icon = Icons.Filled.DeleteForever,
+                        label = "Clear",
+                        tint = ErrorColor,
                         onClick = { showClearConfirm = true },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (outlineOnly) TrueBlack else ErrorColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, ErrorColor.copy(alpha = if (outlineOnly) 0.85f else 0.4f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.DeleteForever, contentDescription = "Clear Data", tint = ErrorColor, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Clear Data", style = MaterialTheme.typography.labelLarge, color = ErrorColor, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -932,6 +1029,7 @@ fun SettingsSheet(
             confirmButton = {
                 TextButton(onClick = {
                     showDriveRestoreConfirm = false
+                    localDriveError = null
                     pendingDriveAction = DriveAction.RESTORE
                     viewModel.restoreFromDrive(
                         context = context,
@@ -974,127 +1072,133 @@ fun SettingsSheet(
 }
 
 @Composable
-private fun SettingsSectionCard(
-    title: String,
-    accent: Color,
-    content: @Composable () -> Unit
-) {
-    val outlineOnly = LocalOutlineMode.current
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = neutralSurface(SurfaceContainer),
-        border = amoledBorder(accent = accent, normalWidth = 1.dp, normalColor = OutlineVariant.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                color = if (outlineOnly) (if (accent == GreenSettled) SoftSageText else accent) else OnSurfaceVariant,
-                fontWeight = FontWeight.Bold
-            )
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SettingsToggleRow(
-    icon: ImageVector,
-    accent: Color,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String = ""
-) {
-    val outlineOnly = LocalOutlineMode.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (outlineOnly) TrueBlack else accent.copy(alpha = 0.16f))
-                    .then(if (outlineOnly) Modifier.border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)) else Modifier),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
-            }
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = OnSurface, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = if (outlineOnly) accent else SurfaceWhite,
-                checkedTrackColor = if (outlineOnly) TrueBlack else accent,
-                checkedBorderColor = accent,
-                uncheckedThumbColor = OnSurfaceVariant,
-                uncheckedTrackColor = if (outlineOnly) TrueBlack else SurfaceContainerHigh,
-                uncheckedBorderColor = OutlineVariant
-            ),
-            modifier = if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier
-        )
-    }
-}
-
-@Composable
-private fun PermissionRow(
+private fun BentoToggleTile(
     icon: ImageVector,
     label: String,
-    granted: Boolean,
-    onClick: () -> Unit
+    active: Boolean,
+    accent: Color,
+    onDarkText: Color,
+    onClick: () -> Unit,
+    testTag: String = "",
+    modifier: Modifier = Modifier
 ) {
     val outlineOnly = LocalOutlineMode.current
-    val badgeColor = if (granted) GreenSettled else AmberOwed
-    val badgeTextColor = if (granted) SoftSageText else AmberOwed
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    val bg by animateColorAsState(
+        targetValue = when {
+            active && outlineOnly -> TrueBlack
+            active -> accent
+            else -> neutralSurface(SurfaceContainer)
+        },
+        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+        label = "bento_tile_bg"
+    )
+    val contentTint by animateColorAsState(
+        targetValue = when {
+            active && outlineOnly -> accent
+            active -> onDarkText
+            else -> OnSurface
+        },
+        animationSpec = tween(PayDexMotion.DURATION_QUICK),
+        label = "bento_tile_fg"
+    )
+    val borderColor = when {
+        active && outlineOnly -> accent
+        outlineOnly -> OutlineVariant.copy(alpha = 0.5f)
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .height(104.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(bg)
+            .then(
+                if (borderColor != Color.Transparent) Modifier.border(1.2.dp, borderColor, RoundedCornerShape(24.dp))
+                else Modifier
+            )
+            .bentoClickable(scaleDown = 0.94f, onClick = onClick)
+            .padding(14.dp)
+            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth().height(76.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(icon, contentDescription = label, tint = OnSurfaceVariant, modifier = Modifier.size(18.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = OnSurface, fontWeight = FontWeight.Medium)
-        }
-        Surface(
-            shape = CircleShape,
-            color = if (outlineOnly) TrueBlack else badgeColor.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, badgeColor.copy(alpha = if (outlineOnly) 0.85f else 0.4f))
-        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = contentTint,
+                    modifier = Modifier.size(26.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                active && outlineOnly -> accent
+                                active -> onDarkText.copy(alpha = 0.85f)
+                                else -> Color.White.copy(alpha = 0.18f)
+                            }
+                        )
+                )
+            }
             Text(
-                text = if (granted) "Allowed" else "Enable",
-                style = MaterialTheme.typography.labelSmall,
-                color = badgeTextColor,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = contentTint,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+private fun CompactActionPill(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val outlineOnly = LocalOutlineMode.current
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (outlineOnly) TrueBlack else SurfaceContainer)
+            .border(
+                width = 1.dp,
+                color = if (outlineOnly) tint.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .bentoClickable(scaleDown = 0.94f, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.size(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = OnSurface,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

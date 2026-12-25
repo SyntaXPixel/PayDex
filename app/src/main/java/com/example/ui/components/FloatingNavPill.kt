@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandYellow
 import com.example.ui.theme.LocalOutlineMode
-import com.example.ui.theme.NavPillWhite
 import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.PureBlack
@@ -59,8 +58,10 @@ enum class NavDestination(val index: Int) {
     GROUPS(3)
 }
 
+private val DarkNavCapsule = Color(0xFF16161A)
+
 /**
- * Icon-first floating navigation capsule with smooth sliding active indicator.
+ * Sleek dark floating navigation capsule with a crisp gliding white circular indicator.
  * Hoisted at the app root so the pill stays anchored while tab screens animate cleanly.
  */
 @Composable
@@ -79,7 +80,7 @@ fun FloatingNavPill(
     )
 
     val pillBg by animateColorAsState(
-        targetValue = if (outlineOnly) TrueBlack else NavPillWhite,
+        targetValue = if (outlineOnly) TrueBlack else DarkNavCapsule,
         animationSpec = tween(PayDexMotion.DURATION_QUICK),
         label = "nav_pill_bg"
     )
@@ -88,44 +89,46 @@ fun FloatingNavPill(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 12.dp),
+            .padding(horizontal = 26.dp, vertical = 12.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .height(60.dp)
+                .height(64.dp)
                 .then(
                     if (!outlineOnly) Modifier.shadow(
-                        elevation = 18.dp,
+                        elevation = 20.dp,
                         shape = CircleShape,
-                        spotColor = Color.Black.copy(alpha = 0.45f),
-                        ambientColor = Color.Black.copy(alpha = 0.35f)
+                        spotColor = Color.Black.copy(alpha = 0.55f),
+                        ambientColor = Color.Black.copy(alpha = 0.4f)
                     ) else Modifier
                 )
                 .clip(CircleShape)
                 .background(pillBg)
-                .then(
-                    if (outlineOnly) Modifier.border(1.dp, PrimaryPurple.copy(alpha = 0.65f), CircleShape)
-                    else Modifier
+                .border(
+                    width = 1.dp,
+                    color = if (outlineOnly) PrimaryPurple.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
+                    shape = CircleShape
                 )
-                .padding(6.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             val slotWidth = maxWidth / items.size
+            val indicatorSize = minOf(slotWidth, maxHeight)
             val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * currentDestination.index,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                targetValue = (slotWidth * currentDestination.index) + (slotWidth - indicatorSize) / 2f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
                 label = "nav_indicator_offset"
             )
 
-            // Sliding active capsule behind the selected icon
+            // Crisp gliding white circle indicator behind the selected icon
             Box(
                 modifier = Modifier
+                    .align(Alignment.CenterStart)
                     .offset(x = indicatorOffset)
-                    .width(slotWidth)
-                    .fillMaxHeight()
+                    .size(indicatorSize)
                     .clip(CircleShape)
-                    .background(if (outlineOnly) TrueBlack else PrimaryPurple)
+                    .background(if (outlineOnly) TrueBlack else SurfaceWhite)
                     .then(
                         if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape)
                         else Modifier
@@ -156,8 +159,8 @@ fun FloatingNavPill(
 }
 
 /**
- * Floating Scan QR button: vibrant color fill with crisp WHITE QR icon
- * (turns pure #000000 with minimal colored outline + white icon only in Outline Mode).
+ * Floating Scan QR button: vibrant purple circle with crisp white QR icon
+ * (pure #000000 with minimal colored outline + white icon only in Outline Mode).
  */
 @Composable
 fun FloatingScanQrButton(
@@ -175,7 +178,7 @@ fun FloatingScanQrButton(
     Box(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(bottom = 86.dp, end = 22.dp),
+            .padding(bottom = 90.dp, end = 22.dp),
         contentAlignment = Alignment.BottomEnd
     ) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -184,7 +187,7 @@ fun FloatingScanQrButton(
             shape = CircleShape,
             color = bgColor,
             border = if (outlineOnly) BorderStroke(1.dp, BrandYellow.copy(alpha = 0.85f)) else null,
-            shadowElevation = if (outlineOnly) 0.dp else 12.dp,
+            shadowElevation = if (outlineOnly) 0.dp else 14.dp,
             interactionSource = interactionSource,
             modifier = Modifier
                 .size(58.dp)
@@ -196,7 +199,7 @@ fun FloatingScanQrButton(
                     imageVector = Icons.Filled.QrCodeScanner,
                     contentDescription = "Scan",
                     tint = SurfaceWhite,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(27.dp)
                 )
             }
         }
@@ -214,16 +217,16 @@ private fun NavPillIconItem(
     modifier: Modifier = Modifier
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.08f else 0.96f,
+        targetValue = if (isSelected) 1.06f else 0.96f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "pill_icon_scale"
     )
     val iconTint by animateColorAsState(
         targetValue = when {
             isSelected && outlineOnly -> PrimaryPurple
-            isSelected -> SurfaceWhite
+            isSelected -> PureBlack
             outlineOnly -> OutlineVariant.copy(alpha = 0.9f)
-            else -> PureBlack.copy(alpha = 0.72f)
+            else -> Color.White.copy(alpha = 0.62f)
         },
         animationSpec = tween(PayDexMotion.DURATION_QUICK, easing = PayDexMotion.StandardEasing),
         label = "pill_icon_tint"
@@ -241,7 +244,7 @@ private fun NavPillIconItem(
             contentDescription = contentDescription,
             tint = iconTint,
             modifier = Modifier
-                .size(24.dp)
+                .size(23.dp)
                 .scale(scale)
         )
     }
