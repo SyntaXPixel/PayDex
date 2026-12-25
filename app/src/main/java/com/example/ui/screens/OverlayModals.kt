@@ -110,9 +110,10 @@ fun ProfileSettingsSheet(
     val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
-    var name by remember(profile.name, profile.upiId, profile.defaultApp) { mutableStateOf(profile.name) }
-    var upiId by remember(profile.name, profile.upiId, profile.defaultApp) { mutableStateOf(profile.upiId) }
-    var defaultApp by remember(profile.name, profile.upiId, profile.defaultApp) { mutableStateOf(profile.defaultApp) }
+    var name by remember(profile.name, profile.upiId, profile.defaultApp, profile.defaultAppPackage) { mutableStateOf(profile.name) }
+    var upiId by remember(profile.name, profile.upiId, profile.defaultApp, profile.defaultAppPackage) { mutableStateOf(profile.upiId) }
+    var defaultApp by remember(profile.name, profile.upiId, profile.defaultApp, profile.defaultAppPackage) { mutableStateOf(profile.defaultApp) }
+    var defaultAppPackage by remember(profile.name, profile.upiId, profile.defaultApp, profile.defaultAppPackage) { mutableStateOf(profile.defaultAppPackage) }
     var showPhotoSourceSheet by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -435,13 +436,20 @@ fun ProfileSettingsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val appOptions = buildList {
-                        installedApps.forEach { add(it.shortName to it.icon) }
-                        add("Cash" to null)
+                        installedApps.forEach { add(Triple(it.shortName, it.packageName, it.icon)) }
+                        add(Triple("Cash", null, null))
                     }
-                    appOptions.forEach { (app, iconBmp) ->
-                        val isSel = defaultApp.equals(app, ignoreCase = true)
+                    appOptions.forEach { (app, pkg, iconBmp) ->
+                        val isSel = if (!defaultAppPackage.isNullOrBlank() && !pkg.isNullOrBlank()) {
+                            defaultAppPackage == pkg
+                        } else {
+                            defaultApp.equals(app, ignoreCase = true)
+                        }
                         Surface(
-                            onClick = { defaultApp = app },
+                            onClick = {
+                                defaultApp = app
+                                defaultAppPackage = pkg
+                            },
                             shape = CircleShape,
                             color = if (isSel) PrimaryPurple else SurfaceContainer,
                             border = androidx.compose.foundation.BorderStroke(
@@ -484,7 +492,7 @@ fun ProfileSettingsSheet(
 
             // Bold Filled Save CTA
             Surface(
-                onClick = { viewModel.updateUserProfile(name, upiId, defaultApp) },
+                onClick = { viewModel.updateUserProfile(name, upiId, defaultApp, defaultAppPackage) },
                 shape = CircleShape,
                 color = PrimaryPurple,
                 modifier = Modifier

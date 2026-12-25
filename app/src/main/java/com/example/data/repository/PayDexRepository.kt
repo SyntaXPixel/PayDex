@@ -74,6 +74,7 @@ class PayDexRepository(
             name = p.getString("user_name", "") ?: "",
             upiId = p.getString("user_upi", "") ?: "",
             defaultApp = p.getString("default_app", "GPay") ?: "GPay",
+            defaultAppPackage = p.getString("default_app_pkg", null)?.takeIf { it.isNotBlank() },
             avatarUrl = p.getString("user_avatar_url", null)?.takeIf { it.isNotBlank() }
         )
     }
@@ -83,6 +84,11 @@ class PayDexRepository(
             putString("user_name", profile.name)
             putString("user_upi", profile.upiId)
             putString("default_app", profile.defaultApp)
+            if (!profile.defaultAppPackage.isNullOrBlank()) {
+                putString("default_app_pkg", profile.defaultAppPackage)
+            } else {
+                remove("default_app_pkg")
+            }
             if (!profile.avatarUrl.isNullOrBlank()) {
                 putString("user_avatar_url", profile.avatarUrl)
             } else {

@@ -105,6 +105,7 @@ data class UserProfile(
     val name: String = "",
     val upiId: String = "",
     val defaultApp: String = "GPay",
+    val defaultAppPackage: String? = null,
     val avatarUrl: String? = null
 )
 

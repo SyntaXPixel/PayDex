@@ -266,7 +266,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     // Draft Payment
     private val _draftPayment = MutableStateFlow(
-        DraftPayment(selectedApp = _userProfile.value.defaultApp)
+        DraftPayment(
+            selectedApp = _userProfile.value.defaultApp,
+            selectedAppPackage = _userProfile.value.defaultAppPackage
+        )
     )
     val draftPayment: StateFlow<DraftPayment> = _draftPayment.asStateFlow()
 
@@ -855,7 +858,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                     _userProfile.value = repository.loadUserProfile()
                     _appSettings.value = repository.loadAppSettings()
                     _customPaymentApps.value = repository.loadCustomPaymentApps()
-                    _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+                    _draftPayment.value = DraftPayment(
+                        selectedApp = _userProfile.value.defaultApp,
+                        selectedAppPackage = _userProfile.value.defaultAppPackage
+                    )
                     refreshSavedAccounts()
                     _setupStartAtLogin.value = false
                     _showSetupOverride.value = false
@@ -919,6 +925,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         defaultApp: String,
         pin: String,
         amoledMode: Boolean = _appSettings.value.amoledMode,
+        defaultAppPackage: String? = _userProfile.value.defaultAppPackage,
         onError: (String) -> Unit = {}
     ) {
         when (val result = repository.accountManager.createAccount(
@@ -926,18 +933,25 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             identifier = identifier,
             upiId = upiId,
             defaultApp = defaultApp,
-            pin = pin
+            pin = pin,
+            defaultAppPackage = defaultAppPackage
         )) {
             is AccountAuthResult.Error -> onError(result.message)
             is AccountAuthResult.Success -> {
                 val updatedProfile = _userProfile.value.copy(
                     name = result.account.displayName,
                     upiId = result.account.upiId,
-                    defaultApp = result.account.defaultApp
+                    defaultApp = result.account.defaultApp,
+                    defaultAppPackage = result.account.defaultAppPackage
                 )
                 _userProfile.value = updatedProfile
                 repository.saveUserProfile(updatedProfile)
-                _draftPayment.update { it.copy(selectedApp = updatedProfile.defaultApp) }
+                _draftPayment.update {
+                    it.copy(
+                        selectedApp = updatedProfile.defaultApp,
+                        selectedAppPackage = updatedProfile.defaultAppPackage
+                    )
+                }
                 val updatedSettings = _appSettings.value.copy(
                     amoledMode = amoledMode,
                     outlineMode = if (amoledMode) _appSettings.value.outlineMode else false,
@@ -977,6 +991,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                             name = result.account.displayName,
                             upiId = result.account.upiId,
                             defaultApp = result.account.defaultApp,
+                            defaultAppPackage = result.account.defaultAppPackage,
                             avatarUrl = result.account.avatarUrl
                         )
                         _userProfile.value = profile
@@ -985,7 +1000,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                         _appSettings.value = updatedSettings
                         repository.saveAppSettings(updatedSettings)
                     }
-                    _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+                    _draftPayment.value = DraftPayment(
+                        selectedApp = _userProfile.value.defaultApp,
+                        selectedAppPackage = _userProfile.value.defaultAppPackage
+                    )
                     _activeAccount.value = result.account
                     _savedAccounts.value = repository.accountManager.listAccounts()
                     _setupStartAtLogin.value = false
@@ -1058,22 +1076,36 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _userProfile.value = repository.loadUserProfile()
             _appSettings.value = repository.loadAppSettings()
             _customPaymentApps.value = repository.loadCustomPaymentApps()
-            _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+            _draftPayment.value = DraftPayment(
+                selectedApp = _userProfile.value.defaultApp,
+                selectedAppPackage = _userProfile.value.defaultAppPackage
+            )
             scheduleOfflineBackup()
             _showSettingsSheet.value = false
             _showSetupOverride.value = false
         }
     }
 
-    fun completeSetup(name: String, upiId: String, defaultApp: String) {
+    fun completeSetup(
+        name: String,
+        upiId: String,
+        defaultApp: String,
+        defaultAppPackage: String? = _userProfile.value.defaultAppPackage
+    ) {
         val updatedProfile = _userProfile.value.copy(
             name = name.trim(),
             upiId = upiId.trim(),
-            defaultApp = defaultApp.ifBlank { "GPay" }
+            defaultApp = defaultApp.ifBlank { "GPay" },
+            defaultAppPackage = defaultAppPackage?.takeIf { it.isNotBlank() }
         )
         _userProfile.value = updatedProfile
         repository.saveUserProfile(updatedProfile)
-        _draftPayment.update { it.copy(selectedApp = updatedProfile.defaultApp) }
+        _draftPayment.update {
+            it.copy(
+                selectedApp = updatedProfile.defaultApp,
+                selectedAppPackage = updatedProfile.defaultAppPackage
+            )
+        }
         val updatedSettings = _appSettings.value.copy(setupCompleted = true)
         _appSettings.value = updatedSettings
         repository.saveAppSettings(updatedSettings)
@@ -1149,7 +1181,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _selectedGroupId.value = null
             _editingTransactionId.value = null
             _showSettingsSheet.value = false
-            _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+            _draftPayment.value = DraftPayment(
+                selectedApp = _userProfile.value.defaultApp,
+                selectedAppPackage = _userProfile.value.defaultAppPackage
+            )
             scheduleOfflineBackup()
             _currentScreen.value = ScreenState.HOME
             _screenBackStack.clear()
@@ -1169,17 +1204,24 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         name: String,
         upiId: String,
         defaultApp: String,
+        defaultAppPackage: String? = _userProfile.value.defaultAppPackage,
         avatarUrl: String? = _userProfile.value.avatarUrl
     ) {
         val updated = _userProfile.value.copy(
             name = name.trim(),
             upiId = upiId.trim(),
             defaultApp = defaultApp.ifBlank { "GPay" },
+            defaultAppPackage = defaultAppPackage?.takeIf { it.isNotBlank() },
             avatarUrl = avatarUrl?.takeIf { it.isNotBlank() }
         )
         _userProfile.value = updated
         repository.saveUserProfile(updated)
-        _draftPayment.update { it.copy(selectedApp = updated.defaultApp) }
+        _draftPayment.update {
+            it.copy(
+                selectedApp = updated.defaultApp,
+                selectedAppPackage = updated.defaultAppPackage
+            )
+        }
         _showProfileSheet.value = false
         scheduleOfflineBackup()
     }
@@ -1277,7 +1319,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun dismissPaymentSuccessToHome() {
         _showPaymentSuccess.value = false
         _lastIndexedSnapshot.value = null
-        _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+        _draftPayment.value = DraftPayment(
+            selectedApp = _userProfile.value.defaultApp,
+            selectedAppPackage = _userProfile.value.defaultAppPackage
+        )
         _screenBackStack.clear()
         _currentScreen.value = ScreenState.HOME
     }
@@ -1291,7 +1336,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _showPaymentSuccess.value = false
             _lastIndexedSnapshot.value = null
             _selectedTransactionId.value = null
-            _draftPayment.value = DraftPayment(selectedApp = _userProfile.value.defaultApp)
+            _draftPayment.value = DraftPayment(
+                selectedApp = _userProfile.value.defaultApp,
+                selectedAppPackage = _userProfile.value.defaultAppPackage
+            )
             _screenBackStack.clear()
             _currentScreen.value = ScreenState.HOME
         }
@@ -1560,7 +1608,8 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             note = "",
             category = "Food & Drink",
             location = "",
-            selectedApp = "Cash",
+            selectedApp = _userProfile.value.defaultApp,
+            selectedAppPackage = _userProfile.value.defaultAppPackage,
             isSplit = false,
             groupId = null
         )
@@ -2113,7 +2162,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         location: String,
         timestamp: Long,
         receiptUri: String? = null,
-        paymentApp: String = "Cash"
+        paymentApp: String = _userProfile.value.defaultApp
     ) {
         val draft = _draftPayment.value
         val finalPayee = payeeName.trim().ifBlank { "Expense" }

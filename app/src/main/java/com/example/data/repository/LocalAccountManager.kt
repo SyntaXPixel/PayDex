@@ -20,6 +20,7 @@ data class LocalAccount(
     val identifier: String,
     val upiId: String = "",
     val defaultApp: String = "GPay",
+    val defaultAppPackage: String? = null,
     val avatarUrl: String? = null,
     val pinSalt: String = "",
     val pinHash: String = "",
@@ -89,6 +90,7 @@ class LocalAccountManager(private val context: Context?) {
                     identifier = obj.optString("identifier"),
                     upiId = obj.optString("upiId"),
                     defaultApp = obj.optString("defaultApp", "GPay").ifBlank { "GPay" },
+                    defaultAppPackage = obj.optString("defaultAppPackage").takeIf { it.isNotBlank() },
                     avatarUrl = obj.optString("avatarUrl").takeIf { it.isNotBlank() },
                     pinSalt = obj.optString("pinSalt"),
                     pinHash = obj.optString("pinHash"),
@@ -119,7 +121,8 @@ class LocalAccountManager(private val context: Context?) {
         identifier: String,
         upiId: String,
         defaultApp: String,
-        pin: String = ""
+        pin: String = "",
+        defaultAppPackage: String? = null
     ): AccountAuthResult {
         val cleanName = displayName.trim()
         val cleanId = identifier.trim()
@@ -144,6 +147,7 @@ class LocalAccountManager(private val context: Context?) {
             identifier = cleanId,
             upiId = upiId.trim(),
             defaultApp = defaultApp.ifBlank { "GPay" },
+            defaultAppPackage = defaultAppPackage?.takeIf { it.isNotBlank() },
             pinSalt = salt,
             pinHash = hash,
             transactionCount = 0,
@@ -198,6 +202,7 @@ class LocalAccountManager(private val context: Context?) {
                         displayName = snapshot.profile.name.ifBlank { existing.displayName },
                         upiId = snapshot.profile.upiId,
                         defaultApp = snapshot.profile.defaultApp.ifBlank { existing.defaultApp },
+                        defaultAppPackage = snapshot.profile.defaultAppPackage,
                         avatarUrl = snapshot.profile.avatarUrl,
                         transactionCount = snapshot.transactions.size,
                         contactCount = snapshot.contacts.size,
@@ -254,6 +259,7 @@ class LocalAccountManager(private val context: Context?) {
                     put("identifier", acc.identifier)
                     put("upiId", acc.upiId)
                     put("defaultApp", acc.defaultApp)
+                    if (!acc.defaultAppPackage.isNullOrBlank()) put("defaultAppPackage", acc.defaultAppPackage)
                     if (!acc.avatarUrl.isNullOrBlank()) put("avatarUrl", acc.avatarUrl)
                     put("pinSalt", acc.pinSalt)
                     put("pinHash", acc.pinHash)
@@ -290,6 +296,9 @@ class LocalAccountManager(private val context: Context?) {
             put("name", snapshot.profile.name)
             put("upiId", snapshot.profile.upiId)
             put("defaultApp", snapshot.profile.defaultApp)
+            if (!snapshot.profile.defaultAppPackage.isNullOrBlank()) {
+                put("defaultAppPackage", snapshot.profile.defaultAppPackage)
+            }
             if (!snapshot.profile.avatarUrl.isNullOrBlank()) {
                 put("avatarUrl", snapshot.profile.avatarUrl)
             }
@@ -484,6 +493,9 @@ class LocalAccountManager(private val context: Context?) {
                 name = pObj.optString("name"),
                 upiId = pObj.optString("upiId"),
                 defaultApp = pObj.optString("defaultApp", "GPay").ifBlank { "GPay" },
+                defaultAppPackage = if (pObj.has("defaultAppPackage") && !pObj.isNull("defaultAppPackage")) {
+                    pObj.optString("defaultAppPackage").takeIf { it.isNotBlank() }
+                } else null,
                 avatarUrl = if (pObj.has("avatarUrl") && !pObj.isNull("avatarUrl")) {
                     pObj.optString("avatarUrl").takeIf { it.isNotBlank() }
                 } else null

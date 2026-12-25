@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -75,7 +77,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,7 +96,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.PayDexMotion
 import com.example.ui.components.PaymentAppsSheet
@@ -123,6 +131,20 @@ import java.util.Locale
 
 private enum class DriveAction { CONNECT, BACKUP, RESTORE }
 
+private data class SettingsPermEntry(
+    val key: String,
+    val icon: ImageVector,
+    val label: String,
+    val granted: Boolean,
+    val androidPermissions: List<String>
+)
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private fun formatDriveStatus(state: DriveSyncState): String {
     if (state.isBusy) return "Syncing with Google Drive…"
     if (!state.connected) return "Hidden private backup"
@@ -150,6 +172,8 @@ fun SettingsSheet(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
     val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
@@ -229,17 +253,81 @@ fun SettingsSheet(
     fun hasPerm(perm: String) =
         ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
 
-    val permItems = listOf(
-        Triple(Icons.Filled.CameraAlt, "Camera", hasPerm(Manifest.permission.CAMERA)),
-        Triple(Icons.Filled.Mic, "Mic", hasPerm(Manifest.permission.RECORD_AUDIO)),
-        Triple(Icons.Filled.Contacts, "Contacts", hasPerm(Manifest.permission.READ_CONTACTS)),
-        Triple(
-            Icons.Filled.LocationOn,
-            "Location",
-            hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
+    var permRefreshTick by remember { mutableIntStateOf(0) }
+    var pendingPermKey by remember { mutableStateOf<String?>(null) }
+    var pendingPermName by remember { mutableStateOf<String?>(null) }
+    var permanentlyDeniedKeys by remember { mutableStateOf(setOf<String>()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permRefreshTick++
+                permanentlyDeniedKeys = permanentlyDeniedKeys.filterNot { key ->
+                    when (key) {
+                        "camera" -> hasPerm(Manifest.permission.CAMERA)
+                        "mic" -> hasPerm(Manifest.permission.RECORD_AUDIO)
+                        "contacts" -> hasPerm(Manifest.permission.READ_CONTACTS)
+                        "location" -> hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                            hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        else -> false
+                    }
+                }.toSet()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val singlePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val key = pendingPermKey
+        val perm = pendingPermName
+        pendingPermKey = null
+        pendingPermName = null
+        permRefreshTick++
+        if (key != null && perm != null) {
+            if (granted) {
+                permanentlyDeniedKeys = permanentlyDeniedKeys - key
+            } else if (activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)) {
+                permanentlyDeniedKeys = permanentlyDeniedKeys + key
+            }
+        }
+    }
+
+    val locationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        permRefreshTick++
+        val anyGranted = results.values.any { it } ||
+            hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (anyGranted) {
+            permanentlyDeniedKeys = permanentlyDeniedKeys - "location"
+        } else if (activity != null) {
+            val canAskFine = ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
+            val canAskCoarse = ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (!canAskFine && !canAskCoarse) {
+                permanentlyDeniedKeys = permanentlyDeniedKeys + "location"
+            }
+        }
+    }
+
+    val permItems = remember(permRefreshTick, context) {
+        listOf(
+            SettingsPermEntry("camera", Icons.Filled.CameraAlt, "Camera", hasPerm(Manifest.permission.CAMERA), listOf(Manifest.permission.CAMERA)),
+            SettingsPermEntry("mic", Icons.Filled.Mic, "Mic", hasPerm(Manifest.permission.RECORD_AUDIO), listOf(Manifest.permission.RECORD_AUDIO)),
+            SettingsPermEntry("contacts", Icons.Filled.Contacts, "Contacts", hasPerm(Manifest.permission.READ_CONTACTS), listOf(Manifest.permission.READ_CONTACTS)),
+            SettingsPermEntry(
+                "location",
+                Icons.Filled.LocationOn,
+                "Location",
+                hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION),
+                listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
         )
-    )
-    val grantedPermsCount = permItems.count { it.third }
+    }
+    val grantedPermsCount = permItems.count { it.granted }
 
     fun openAppSettings() {
         try {
@@ -253,8 +341,29 @@ fun SettingsSheet(
         }
     }
 
-    val defaultAppIcon = remember(installedApps, profile.defaultApp) {
-        installedApps.find { it.shortName.equals(profile.defaultApp, ignoreCase = true) }?.icon
+    fun requestOrOpenPerm(entry: SettingsPermEntry) {
+        if (entry.granted) return
+        if (entry.key in permanentlyDeniedKeys) {
+            openAppSettings()
+            return
+        }
+        if (entry.androidPermissions.size > 1) {
+            locationPermLauncher.launch(entry.androidPermissions.toTypedArray())
+        } else {
+            val perm = entry.androidPermissions.first()
+            pendingPermKey = entry.key
+            pendingPermName = perm
+            singlePermLauncher.launch(perm)
+        }
+    }
+
+    val defaultAppIcon = remember(installedApps, profile.defaultApp, profile.defaultAppPackage) {
+        val pkg = profile.defaultAppPackage
+        installedApps.find { !pkg.isNullOrBlank() && it.packageName == pkg }?.icon
+            ?: installedApps.find {
+                it.shortName.equals(profile.defaultApp, ignoreCase = true) ||
+                    it.label.equals(profile.defaultApp, ignoreCase = true)
+            }?.icon
     }
     val effectiveDriveError = driveState.lastError?.takeIf { it.isNotBlank() } ?: localDriveError
 
@@ -913,33 +1022,77 @@ fun SettingsSheet(
                     enter = fadeIn(tween(180)) + expandVertically(),
                     exit = fadeOut(tween(140)) + shrinkVertically()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .background(neutralSurface(SurfaceContainer))
                             .padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        permItems.forEach { (icon, label, granted) ->
-                            val chipTint = if (granted) SoftSageText else AmberOwed
-                            Column(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            permItems.forEach { entry ->
+                                val isPermDenied = !entry.granted && entry.key in permanentlyDeniedKeys
+                                val chipTint = if (entry.granted) SoftSageText else AmberOwed
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (entry.granted) GreenSettled.copy(alpha = 0.14f) else AmberOwed.copy(alpha = 0.14f))
+                                        .clickable(enabled = !entry.granted) { requestOrOpenPerm(entry) }
+                                        .padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(entry.icon, contentDescription = entry.label, tint = chipTint, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = entry.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = chipTint,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                    if (isPermDenied) {
+                                        Text(
+                                            text = "Settings",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = OnSurfaceVariant,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (permanentlyDeniedKeys.isNotEmpty()) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (granted) GreenSettled.copy(alpha = 0.14f) else AmberOwed.copy(alpha = 0.14f))
+                                    .background(Color.White.copy(alpha = 0.06f))
                                     .clickable { openAppSettings() }
-                                    .padding(vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(icon, contentDescription = label, tint = chipTint, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = chipTint,
+                                    text = "Blocked by Android — tap to enable",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "App Settings",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AmberOwed,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    modifier = Modifier.padding(start = 8.dp)
                                 )
                             }
                         }
@@ -981,7 +1134,7 @@ fun SettingsSheet(
             apps = installedApps,
             customApps = customApps,
             selectedApp = profile.defaultApp,
-            onSelectApp = { name, _ -> viewModel.updateUserProfile(profile.name, profile.upiId, name) },
+            onSelectApp = { name, pkg -> viewModel.updateUserProfile(profile.name, profile.upiId, name, pkg) },
             onDismiss = { showAllAppsSheet = false }
         )
     }

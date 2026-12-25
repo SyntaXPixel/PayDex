@@ -160,8 +160,22 @@ fun EnterAmountScreen(
 ) {
     val context = LocalContext.current
     val draft by viewModel.draftPayment.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val customApps by viewModel.customPaymentApps.collectAsStateWithLifecycle()
     val installedUpiApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
+    val defaultMatchedApp = remember(installedUpiApps, userProfile.defaultApp, userProfile.defaultAppPackage) {
+        val pkg = userProfile.defaultAppPackage?.takeIf { it.isNotBlank() }
+        installedUpiApps.firstOrNull { app ->
+            (pkg != null && app.packageName == pkg) ||
+                app.shortName.equals(userProfile.defaultApp, ignoreCase = true) ||
+                app.label.equals(userProfile.defaultApp, ignoreCase = true)
+        }
+    }
+    val orderedUpiApps = remember(installedUpiApps, defaultMatchedApp) {
+        if (defaultMatchedApp == null) installedUpiApps
+        else listOf(defaultMatchedApp) + installedUpiApps.filterNot { it.packageName == defaultMatchedApp.packageName }
+    }
+    val defaultIsCash = userProfile.defaultApp.equals("Cash", ignoreCase = true)
 
     var showAddAppDialog by remember { mutableStateOf(false) }
     var showAllAppsSheet by remember { mutableStateOf(false) }
@@ -171,11 +185,31 @@ fun EnterAmountScreen(
     var customAppName by remember { mutableStateOf("") }
     var isTranscribing by remember { mutableStateOf(false) }
     var noteBeforeDictation by remember { mutableStateOf("") }
+    var userOverrodeApp by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     val openedTimestamp = remember { System.currentTimeMillis() }
     val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+
+    LaunchedEffect(defaultMatchedApp, userProfile.defaultApp, userProfile.defaultAppPackage) {
+        if (userOverrodeApp) return@LaunchedEffect
+        val prefApp = userProfile.defaultApp.trim()
+        if (!defaultIsCash && defaultMatchedApp != null) {
+            val matchesDefaultOrUnset = draft.selectedApp.isBlank() ||
+                draft.selectedApp.equals("Cash", ignoreCase = true) ||
+                draft.selectedAppPackage == defaultMatchedApp.packageName ||
+                draft.selectedApp.equals(defaultMatchedApp.shortName, ignoreCase = true) ||
+                draft.selectedApp.equals(defaultMatchedApp.label, ignoreCase = true) ||
+                draft.selectedApp.equals(prefApp, ignoreCase = true)
+            if (matchesDefaultOrUnset &&
+                (draft.selectedAppPackage != defaultMatchedApp.packageName ||
+                    !draft.selectedApp.equals(defaultMatchedApp.shortName, ignoreCase = true))
+            ) {
+                viewModel.selectPaymentApp(defaultMatchedApp.shortName, defaultMatchedApp.packageName)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (draft.location.isBlank() && draft.latitude == null && LocationHelper.hasPermission(context)) {
@@ -1057,13 +1091,28 @@ fun EnterAmountScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    installedUpiApps.forEach { app ->
+                    if (defaultIsCash) {
+                        PayAppChip(
+                            name = "Cash",
+                            isSelected = draft.selectedApp.equals("Cash", ignoreCase = true),
+                            onClick = {
+                                userOverrodeApp = true
+                                viewModel.selectPaymentApp("Cash", null)
+                            },
+                            icon = Icons.Filled.Payments
+                        )
+                    }
+
+                    orderedUpiApps.forEach { app ->
                         PayAppChip(
                             name = app.shortName,
                             isSelected = draft.selectedAppPackage == app.packageName ||
                                 draft.selectedApp.equals(app.shortName, ignoreCase = true) ||
                                 draft.selectedApp.equals(app.label, ignoreCase = true),
-                            onClick = { viewModel.selectPaymentApp(app.shortName, app.packageName) },
+                            onClick = {
+                                userOverrodeApp = true
+                                viewModel.selectPaymentApp(app.shortName, app.packageName)
+                            },
                             appIconBitmap = app.icon,
                             customBg = SurfaceContainerHigh,
                             customText = app.shortName.take(6),
@@ -1071,12 +1120,17 @@ fun EnterAmountScreen(
                         )
                     }
 
-                    PayAppChip(
-                        name = "Cash",
-                        isSelected = draft.selectedApp == "Cash",
-                        onClick = { viewModel.selectPaymentApp("Cash", null) },
-                        icon = Icons.Filled.Payments
-                    )
+                    if (!defaultIsCash) {
+                        PayAppChip(
+                            name = "Cash",
+                            isSelected = draft.selectedApp.equals("Cash", ignoreCase = true),
+                            onClick = {
+                                userOverrodeApp = true
+                                viewModel.selectPaymentApp("Cash", null)
+                            },
+                            icon = Icons.Filled.Payments
+                        )
+                    }
 
                     customApps.filter { custom ->
                         installedUpiApps.none {
@@ -1085,8 +1139,11 @@ fun EnterAmountScreen(
                     }.forEach { appName ->
                         PayAppChip(
                             name = appName,
-                            isSelected = draft.selectedApp == appName,
-                            onClick = { viewModel.selectPaymentApp(appName, null) },
+                            isSelected = draft.selectedApp.equals(appName, ignoreCase = true),
+                            onClick = {
+                                userOverrodeApp = true
+                                viewModel.selectPaymentApp(appName, null)
+                            },
                             customBg = SurfaceContainerHigh,
                             customText = appName.take(6),
                             customTextColor = SurfaceWhite
@@ -1165,7 +1222,7 @@ fun EnterAmountScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (draft.selectedApp == "Cash") "Save" else "Pay · ${draft.selectedApp}",
+                        text = if (draft.selectedApp.equals("Cash", ignoreCase = true)) "Save" else "Pay · ${draft.selectedApp.ifBlank { userProfile.defaultApp }}",
                         style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp),
                         color = payInk,
                         fontWeight = FontWeight.Black,
@@ -1173,8 +1230,8 @@ fun EnterAmountScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
-                        imageVector = if (draft.selectedApp == "Cash") Icons.Filled.Check else Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = if (draft.selectedApp == "Cash") "Save Cash" else "Proceed to Pay",
+                        imageVector = if (draft.selectedApp.equals("Cash", ignoreCase = true)) Icons.Filled.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = if (draft.selectedApp.equals("Cash", ignoreCase = true)) "Save Cash" else "Proceed to Pay",
                         tint = payInk,
                         modifier = Modifier.size(26.dp)
                     )
@@ -1189,7 +1246,10 @@ fun EnterAmountScreen(
             customApps = customApps,
             selectedApp = draft.selectedApp,
             selectedAppPackage = draft.selectedAppPackage,
-            onSelectApp = { name, pkg -> viewModel.selectPaymentApp(name, pkg) },
+            onSelectApp = { name, pkg ->
+                userOverrodeApp = true
+                viewModel.selectPaymentApp(name, pkg)
+            },
             onAddCustomApp = {
                 customAppName = ""
                 showAddAppDialog = true
