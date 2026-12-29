@@ -165,6 +165,44 @@ class PayDexRepository(
         prefs?.edit()?.putString("saved_qrs_json", arr.toString())?.apply()
     }
 
+    fun loadDefaultQrPreset(): com.example.data.model.QrStylePreset? {
+        val raw = prefs?.getString("qr_default_preset_json", null) ?: return null
+        if (raw.isBlank()) return null
+        return try {
+            val o = JSONObject(raw)
+            com.example.data.model.QrStylePreset(
+                style = o.optString("style", com.example.data.model.QrModuleStyle.CLASSIC.name)
+                    .ifBlank { com.example.data.model.QrModuleStyle.CLASSIC.name },
+                colorMode = o.optString("colorMode", com.example.data.model.QrColorMode.LINEAR.name)
+                    .ifBlank { com.example.data.model.QrColorMode.LINEAR.name },
+                primaryColor = if (o.has("primaryColor") && !o.isNull("primaryColor")) o.optInt("primaryColor") else null,
+                secondaryColor = if (o.has("secondaryColor") && !o.isNull("secondaryColor")) o.optInt("secondaryColor") else null,
+                rotationDeg = o.optDouble("rotationDeg", 45.0).toFloat().coerceIn(0f, 360f),
+                linePosition = o.optDouble("linePosition", 0.5).toFloat().coerceIn(0f, 1f),
+                circleRadius = o.optDouble("circleRadius", 0.85).toFloat().coerceIn(0.25f, 1.4f)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun saveDefaultQrPreset(preset: com.example.data.model.QrStylePreset?) {
+        if (preset == null) {
+            prefs?.edit()?.remove("qr_default_preset_json")?.apply()
+            return
+        }
+        val o = JSONObject().apply {
+            put("style", preset.style)
+            put("colorMode", preset.colorMode)
+            if (preset.primaryColor != null) put("primaryColor", preset.primaryColor)
+            if (preset.secondaryColor != null) put("secondaryColor", preset.secondaryColor)
+            put("rotationDeg", preset.rotationDeg.toDouble())
+            put("linePosition", preset.linePosition.toDouble())
+            put("circleRadius", preset.circleRadius.toDouble())
+        }
+        prefs?.edit()?.putString("qr_default_preset_json", o.toString())?.apply()
+    }
+
     fun loadCustomPaymentApps(): List<String> {
         val raw = prefs?.getString("custom_apps", "") ?: ""
         return if (raw.isBlank()) emptyList() else raw.split(",").filter { it.isNotBlank() }

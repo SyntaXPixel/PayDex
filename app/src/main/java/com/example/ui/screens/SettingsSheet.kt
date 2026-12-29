@@ -1094,12 +1094,12 @@ fun SettingsSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.BlurOn,
-                            contentDescription = "Glass blur",
+                            contentDescription = "Translucent",
                             tint = OnSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Glass blur",
+                            text = "Translucent",
                             style = MaterialTheme.typography.bodyMedium,
                             color = OnSurface,
                             fontWeight = FontWeight.Medium,

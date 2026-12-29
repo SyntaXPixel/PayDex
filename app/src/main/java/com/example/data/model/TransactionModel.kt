@@ -124,6 +124,16 @@ enum class QrColorMode(val label: String) {
     RADIAL("Radial")
 }
 
+data class QrStylePreset(
+    val style: String = QrModuleStyle.CLASSIC.name,
+    val colorMode: String = QrColorMode.LINEAR.name,
+    val primaryColor: Int? = null,
+    val secondaryColor: Int? = null,
+    val rotationDeg: Float = 45f,
+    val linePosition: Float = 0.5f,
+    val circleRadius: Float = 0.85f
+)
+
 data class SavedQrItem(
     val id: String,
     val appName: String,
@@ -139,7 +149,27 @@ data class SavedQrItem(
     val qrRotationDeg: Float = 45f,
     val qrLinePosition: Float = 0.5f,
     val qrCircleRadius: Float = 0.85f
-)
+) {
+    fun toStylePreset(): QrStylePreset = QrStylePreset(
+        style = qrStyle,
+        colorMode = qrColorMode,
+        primaryColor = qrPrimaryColor,
+        secondaryColor = qrSecondaryColor,
+        rotationDeg = qrRotationDeg,
+        linePosition = qrLinePosition,
+        circleRadius = qrCircleRadius
+    )
+
+    fun withStylePreset(preset: QrStylePreset): SavedQrItem = copy(
+        qrStyle = preset.style,
+        qrColorMode = preset.colorMode,
+        qrPrimaryColor = preset.primaryColor,
+        qrSecondaryColor = preset.secondaryColor,
+        qrRotationDeg = preset.rotationDeg,
+        qrLinePosition = preset.linePosition,
+        qrCircleRadius = preset.circleRadius
+    )
+}
 
 data class AppSettings(
     val amoledMode: Boolean = false,

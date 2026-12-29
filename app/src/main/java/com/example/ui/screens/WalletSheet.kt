@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,15 +18,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,17 +45,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,8 +60,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,7 +68,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,7 +85,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -114,12 +104,9 @@ import com.example.ui.theme.HankenGrotesk
 import com.example.ui.theme.LocalAmoledMode
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OnSurfaceVariant
-import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.PureBlack
-import com.example.ui.theme.SecondaryBlue
 import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
 import com.example.ui.viewmodel.PayDexViewModel
@@ -142,15 +129,6 @@ private val WalletLeatherBrush = Brush.verticalGradient(
     )
 )
 
-private val WalletSwatchPalette = listOf(
-    0xFF111114.toInt(), // Matte Black
-    0xFF7B5CF5.toInt(), // Purple
-    0xFF2B9BE8.toInt(), // Blue
-    0xFF1E8E3E.toInt(), // Deep Green
-    0xFFC27200.toInt(), // Rich Amber
-    0xFFC93D0A.toInt()  // Deep Orange
-)
-
 private tailrec fun Context.findWalletActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findWalletActivity()
@@ -166,10 +144,10 @@ private fun resolveAppIcon(item: SavedQrItem, apps: List<InstalledUpiApp>): Imag
 }
 
 /**
- * Tactile wallet popup rising from the bottom.
- * Default view shows only the styled UPI QR with its borderless center app logo + Add amount button.
- * Tap Edit to customize Classic/Dot/Leaf/Ribbon/Prism, Solid/Linear/Radial colors, Rotation, Line Position,
- * Circle Radius, and manage saved QRs.
+ * Roomy tactile wallet popup rising from the bottom.
+ * Shows only the crisp styled UPI QR (borderless center app logo), its UPI ID below,
+ * and an Add Amount pill. Tapping Edit opens the dedicated full-screen QrEditorScreen tab.
+ * Adding a new QR auto-applies the saved default preset if one exists, or asks once if not.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,24 +159,23 @@ fun WalletSheet(
     val context = LocalContext.current
     val activity = remember(context) { context.findWalletActivity() }
     val savedQrs by viewModel.savedQrs.collectAsStateWithLifecycle()
+    val defaultPreset by viewModel.defaultQrPreset.collectAsStateWithLifecycle()
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     val amoled = LocalAmoledMode.current
     val scope = rememberCoroutineScope()
 
-    var isEditing by remember { mutableStateOf(false) }
     var showAmountInput by remember { mutableStateOf(false) }
     var amountText by remember { mutableStateOf("") }
     var boostBrightness by remember { mutableStateOf(false) }
     var isDecoding by remember { mutableStateOf(false) }
     var decodeError by remember { mutableStateOf<String?>(null) }
-    var itemToDelete by remember { mutableStateOf<SavedQrItem?>(null) }
+    var newlyAddedQrIdToAskEdit by remember { mutableStateOf<String?>(null) }
 
     val pagerState = rememberPagerState(
         initialPage = 0,
         pageCount = { savedQrs.size.coerceAtLeast(1) }
     )
 
-    // Keep brightness boost scoped to open wallet
     DisposableEffect(activity) {
         val window = activity?.window
         val orig = window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -219,33 +196,6 @@ fun WalletSheet(
 
     val currentItem: SavedQrItem? = savedQrs.getOrNull(pagerState.currentPage.coerceIn(0, (savedQrs.size - 1).coerceAtLeast(0)))
 
-    // Live editable draft state synced to the active card when entering Edit mode
-    var editStyle by remember(currentItem?.id, isEditing) {
-        mutableStateOf(
-            QrModuleStyle.entries.find { it.name == currentItem?.qrStyle } ?: QrModuleStyle.CLASSIC
-        )
-    }
-    var editColorMode by remember(currentItem?.id, isEditing) {
-        mutableStateOf(
-            QrColorMode.entries.find { it.name == currentItem?.qrColorMode } ?: QrColorMode.LINEAR
-        )
-    }
-    var editPrimaryColor by remember(currentItem?.id, isEditing) {
-        mutableStateOf(currentItem?.qrPrimaryColor)
-    }
-    var editSecondaryColor by remember(currentItem?.id, isEditing) {
-        mutableStateOf(currentItem?.qrSecondaryColor)
-    }
-    var editRotation by remember(currentItem?.id, isEditing) {
-        mutableFloatStateOf(currentItem?.qrRotationDeg ?: 45f)
-    }
-    var editLinePos by remember(currentItem?.id, isEditing) {
-        mutableFloatStateOf(currentItem?.qrLinePosition ?: 0.5f)
-    }
-    var editCircleRadius by remember(currentItem?.id, isEditing) {
-        mutableFloatStateOf(currentItem?.qrCircleRadius ?: 0.85f)
-    }
-
     val qrPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -264,23 +214,26 @@ fun WalletSheet(
             val parsed = UpiQrParser.parse(decoded)
             if (decoded != null && parsed != null) {
                 val detected = QrGenerator.detectAppFromUpiHandle(parsed.upiId, installedApps)
-                val newItem = SavedQrItem(
+                val baseItem = SavedQrItem(
                     id = "qr_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
                     appName = detected.appName,
                     appPackage = detected.appPackage,
                     upiId = parsed.upiId,
                     label = detected.appName,
-                    rawPayload = decoded,
-                    qrStyle = QrModuleStyle.CLASSIC.name,
-                    qrColorMode = QrColorMode.LINEAR.name,
-                    qrPrimaryColor = null,
-                    qrSecondaryColor = null,
-                    qrRotationDeg = 45f,
-                    qrLinePosition = 0.5f,
-                    qrCircleRadius = 0.85f
+                    rawPayload = decoded
                 )
-                viewModel.addSavedQr(newItem)
+                val savedPreset = defaultPreset
+                val finalItem = if (savedPreset != null) {
+                    baseItem.withStylePreset(savedPreset)
+                } else {
+                    baseItem
+                }
+                viewModel.addSavedQr(finalItem)
                 pagerState.animateScrollToPage(0)
+                // Only prompt to edit if user has NOT saved a default preset yet
+                if (savedPreset == null) {
+                    newlyAddedQrIdToAskEdit = finalItem.id
+                }
             } else {
                 decodeError = "No valid UPI QR found in image"
             }
@@ -295,14 +248,14 @@ fun WalletSheet(
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         modifier = modifier
     ) {
-        // Tactile Wallet Leather Container with subtle stitch trim
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.76f)
                 .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .background(if (amoled) Brush.verticalGradient(listOf(Color(0xFF0E0E11), TrueBlack)) else WalletLeatherBrush)
         ) {
-            // Subtle stitched leather border along the wallet pocket edge
+            // Subtle stitched wallet leather trim
             Canvas(
                 modifier = Modifier
                     .matchParentSize()
@@ -322,16 +275,14 @@ fun WalletSheet(
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp, vertical = 14.dp)
                     .navigationBarsPadding()
-                    .imePadding()
-                    .padding(bottom = 14.dp),
+                    .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Handle pill
                 Box(
                     modifier = Modifier
                         .width(42.dp)
@@ -340,7 +291,7 @@ fun WalletSheet(
                         .background(Color.White.copy(alpha = 0.22f))
                 )
 
-                // Compact header row
+                // Clean Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -357,7 +308,7 @@ fun WalletSheet(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (isEditing) "Edit wallet" else "Wallet",
+                            text = "Wallet",
                             style = MaterialTheme.typography.titleMedium,
                             color = OnSurface,
                             fontWeight = FontWeight.Bold
@@ -389,16 +340,35 @@ fun WalletSheet(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(if (isEditing) PrimaryPurple else Color.White.copy(alpha = 0.09f))
-                                    .clickable { isEditing = !isEditing }
+                                    .background(Color.White.copy(alpha = 0.09f))
+                                    .clickable { qrPickerLauncher.launch("image/*") }
+                                    .testTag("wallet_add_qr_top"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Add QR",
+                                    tint = SurfaceWhite,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(PrimaryPurple)
+                                    .clickable {
+                                        currentItem?.let { viewModel.openQrEditor(it.id) }
+                                    }
                                     .testTag("wallet_edit_button"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (isEditing) Icons.Filled.Check else Icons.Filled.Edit,
-                                    contentDescription = "Edit wallet",
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Edit QR",
                                     tint = SurfaceWhite,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -422,21 +392,21 @@ fun WalletSheet(
                 }
 
                 if (savedQrs.isEmpty()) {
-                    // Clean empty wallet card slot
+                    Spacer(modifier = Modifier.weight(1f))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
                             .background(Color.White.copy(alpha = 0.05f))
-                            .padding(vertical = 36.dp, horizontal = 24.dp),
+                            .padding(vertical = 44.dp, horizontal = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.QrCode2,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(50.dp)
                         )
                         if (isDecoding) {
                             CircularProgressIndicator(
@@ -463,8 +433,11 @@ fun WalletSheet(
                             Text(err, style = MaterialTheme.typography.labelSmall, color = ErrorColor)
                         }
                     }
+                    Spacer(modifier = Modifier.weight(1f))
                 } else {
-                    // Swipeable QR deck — minimal crisp QR card showing ONLY UPI code + borderless app logo
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Swipeable crisp QR deck
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxWidth()
@@ -474,27 +447,15 @@ fun WalletSheet(
                             resolveAppIcon(item, installedApps)
                         }
                         val isActivePage = page == pagerState.currentPage
-                        val liveOptions = if (isEditing && isActivePage) {
-                            QrRenderOptions(
-                                style = editStyle,
-                                colorMode = editColorMode,
-                                primaryColor = editPrimaryColor,
-                                secondaryColor = editSecondaryColor,
-                                rotationDeg = editRotation,
-                                linePosition = editLinePos,
-                                circleRadius = editCircleRadius
-                            )
-                        } else {
-                            QrRenderOptions(
-                                style = QrModuleStyle.entries.find { it.name == item.qrStyle } ?: QrModuleStyle.CLASSIC,
-                                colorMode = QrColorMode.entries.find { it.name == item.qrColorMode } ?: QrColorMode.LINEAR,
-                                primaryColor = item.qrPrimaryColor,
-                                secondaryColor = item.qrSecondaryColor,
-                                rotationDeg = item.qrRotationDeg,
-                                linePosition = item.qrLinePosition,
-                                circleRadius = item.qrCircleRadius
-                            )
-                        }
+                        val options = QrRenderOptions(
+                            style = QrModuleStyle.entries.find { it.name == item.qrStyle } ?: QrModuleStyle.CLASSIC,
+                            colorMode = QrColorMode.entries.find { it.name == item.qrColorMode } ?: QrColorMode.LINEAR,
+                            primaryColor = item.qrPrimaryColor,
+                            secondaryColor = item.qrSecondaryColor,
+                            rotationDeg = item.qrRotationDeg,
+                            linePosition = item.qrLinePosition,
+                            circleRadius = item.qrCircleRadius
+                        )
                         val effectivePayload = remember(item.rawPayload, amountText, isActivePage) {
                             if (isActivePage && amountText.isNotBlank()) {
                                 QrGenerator.appendAmountIfSafe(item.rawPayload, amountText)
@@ -503,33 +464,32 @@ fun WalletSheet(
                             }
                         }
 
-                        var qrBitmap by remember(effectivePayload, liveOptions, appIcon) {
+                        var qrBitmap by remember(effectivePayload, options, appIcon) {
                             mutableStateOf<Bitmap?>(null)
                         }
-                        LaunchedEffect(effectivePayload, liveOptions, appIcon) {
+                        LaunchedEffect(effectivePayload, options, appIcon) {
                             qrBitmap = withContext(Dispatchers.Default) {
                                 QrGenerator.generateStyledQr(
                                     context = context,
                                     payload = effectivePayload,
                                     appIcon = appIcon,
-                                    options = liveOptions,
-                                    sizePx = 860
+                                    options = options,
+                                    sizePx = 920
                                 )
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(26.dp),
+                                shape = RoundedCornerShape(28.dp),
                                 color = Color.White,
-                                shadowElevation = 10.dp,
+                                shadowElevation = 14.dp,
                                 modifier = Modifier
-                                    .fillMaxWidth(0.84f)
+                                    .fillMaxWidth(0.86f)
                                     .aspectRatio(1f)
                             ) {
                                 Box(
@@ -555,10 +515,38 @@ fun WalletSheet(
                                     }
                                 }
                             }
+
+                            // Crisp UPI ID shown directly below QR (tap to copy)
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("UPI ID", item.upiId))
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = item.upiId,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OnSurface.copy(alpha = 0.9f),
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Copy UPI ID",
+                                    tint = OnSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
                         }
                     }
 
-                    // Minimal page indicator dots only when multiple QRs exist
                     if (savedQrs.size > 1) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -577,24 +565,22 @@ fun WalletSheet(
                         }
                     }
 
-                    // Default minimal view: Add Amount button
-                    if (!isEditing && currentItem != null) {
-                        val isSigned = QrGenerator.isSignedUpiPayload(currentItem.rawPayload)
+                    // Add amount pill & inline input
+                    currentItem?.let { item ->
+                        val isSigned = QrGenerator.isSignedUpiPayload(item.rawPayload)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Surface(
-                                onClick = {
-                                    if (!isSigned) showAmountInput = !showAmountInput
-                                },
+                                onClick = { if (!isSigned) showAmountInput = !showAmountInput },
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.12f),
                                 modifier = Modifier.testTag("wallet_add_amount_button")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -627,7 +613,7 @@ fun WalletSheet(
                                         .fillMaxWidth(0.72f)
                                         .clip(CircleShape)
                                         .background(Color.White.copy(alpha = 0.1f))
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        .padding(horizontal = 16.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -677,344 +663,45 @@ fun WalletSheet(
                         }
                     }
 
-                    // Edit Wallet customization panel (all 5 styles + Solid/Linear/Radial + Rotation/LinePos/Radius)
-                    AnimatedVisibility(
-                        visible = isEditing && currentItem != null,
-                        enter = fadeIn(tween(180)) + expandVertically(),
-                        exit = fadeOut(tween(130)) + shrinkVertically()
-                    ) {
-                        val item = currentItem ?: return@AnimatedVisibility
-                        val appIcon = remember(item.appPackage, item.appName, installedApps) {
-                            resolveAppIcon(item, installedApps)
-                        }
-                        val autoAccent = remember(appIcon) { QrGenerator.extractLogoAccentColor(appIcon) }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // Card switcher + Add/Copy/Share/Delete
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = item.appName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OnSurface,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    WalletMiniAction(Icons.Filled.Add, "Add QR") { qrPickerLauncher.launch("image/*") }
-                                    WalletMiniAction(Icons.Filled.ContentCopy, "Copy") {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("UPI ID", item.upiId))
-                                    }
-                                    WalletMiniAction(Icons.Filled.Share, "Share") {
-                                        scope.launch {
-                                            val bmp = withContext(Dispatchers.Default) {
-                                                QrGenerator.generateStyledQr(
-                                                    context = context,
-                                                    payload = item.rawPayload,
-                                                    appIcon = appIcon,
-                                                    options = QrRenderOptions(
-                                                        style = editStyle,
-                                                        colorMode = editColorMode,
-                                                        primaryColor = editPrimaryColor,
-                                                        secondaryColor = editSecondaryColor,
-                                                        rotationDeg = editRotation,
-                                                        linePosition = editLinePos,
-                                                        circleRadius = editCircleRadius
-                                                    ),
-                                                    sizePx = 900
-                                                )
-                                            }
-                                            QrGenerator.shareQrBitmap(context, bmp, item.appName)
-                                        }
-                                    }
-                                    WalletMiniAction(Icons.Filled.DeleteOutline, "Delete", tint = ErrorColor) {
-                                        itemToDelete = item
-                                    }
-                                }
-                            }
-
-                            // 5 Module Styles: Classic, Dot, Leaf, Ribbon, Prism
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "STYLE",
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontSize = 10.sp),
-                                    color = OnSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    QrModuleStyle.entries.forEach { st ->
-                                        val sel = st == editStyle
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(if (sel) PrimaryPurple else Color.White.copy(alpha = 0.08f))
-                                                .clickable { editStyle = st }
-                                                .padding(horizontal = 13.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(
-                                                text = st.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SurfaceWhite,
-                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 3 Color Modes: Solid, Linear gradient, Radial gradient
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "COLOR",
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontSize = 10.sp),
-                                    color = OnSurfaceVariant
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    QrColorMode.entries.forEach { mode ->
-                                        val sel = mode == editColorMode
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(CircleShape)
-                                                .background(if (sel) SurfaceWhite else Color.White.copy(alpha = 0.08f))
-                                                .clickable { editColorMode = mode }
-                                                .padding(vertical = 8.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = mode.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (sel) PureBlack else SurfaceWhite,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Primary Color Swatches (Auto from logo accent + palette)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Auto logo accent dot
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(autoAccent))
-                                        .border(
-                                            width = if (editPrimaryColor == null) 2.5.dp else 1.dp,
-                                            color = if (editPrimaryColor == null) SurfaceWhite else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { editPrimaryColor = null },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Filled.AutoAwesome, contentDescription = "Auto", tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                                }
-
-                                WalletSwatchPalette.forEach { c ->
-                                    val sel = editPrimaryColor == c
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(c))
-                                            .border(
-                                                width = if (sel) 2.5.dp else 1.dp,
-                                                color = if (sel) SurfaceWhite else Color.White.copy(alpha = 0.16f),
-                                                shape = CircleShape
-                                            )
-                                            .clickable { editPrimaryColor = c }
-                                    )
-                                }
-                            }
-
-                            // Gradient sliders (Linear: Rotation + Line Position; Radial: Circle Radius)
-                            if (editColorMode == QrColorMode.LINEAR) {
-                                WalletSliderRow("Rotation", "${editRotation.toInt()}°", editRotation, 0f..360f) {
-                                    editRotation = it
-                                }
-                                WalletSliderRow("Line position", "${(editLinePos * 100).toInt()}%", editLinePos, 0.08f..0.92f) {
-                                    editLinePos = it
-                                }
-                            } else if (editColorMode == QrColorMode.RADIAL) {
-                                WalletSliderRow("Circle radius", "${(editCircleRadius * 100).toInt()}%", editCircleRadius, 0.25f..1.4f) {
-                                    editCircleRadius = it
-                                }
-                            }
-
-                            // Secondary color swatch strip for Linear / Radial
-                            if (editColorMode != QrColorMode.SOLID) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val autoSec = remember(editPrimaryColor, autoAccent) {
-                                        QrGenerator.deriveSecondaryGradientColor(editPrimaryColor ?: autoAccent)
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(autoSec))
-                                            .border(
-                                                width = if (editSecondaryColor == null) 2.dp else 1.dp,
-                                                color = if (editSecondaryColor == null) SurfaceWhite else Color.Transparent,
-                                                shape = CircleShape
-                                            )
-                                            .clickable { editSecondaryColor = null },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Filled.AutoAwesome, contentDescription = "Auto secondary", tint = SurfaceWhite, modifier = Modifier.size(12.dp))
-                                    }
-                                    WalletSwatchPalette.forEach { c ->
-                                        val sel = editSecondaryColor == c
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(c))
-                                                .border(
-                                                    width = if (sel) 2.dp else 1.dp,
-                                                    color = if (sel) SurfaceWhite else Color.White.copy(alpha = 0.14f),
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { editSecondaryColor = c }
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Save button persists style to SavedQrItem + Drive backup
-                            Button(
-                                onClick = {
-                                    viewModel.updateSavedQr(
-                                        item.copy(
-                                            qrStyle = editStyle.name,
-                                            qrColorMode = editColorMode.name,
-                                            qrPrimaryColor = editPrimaryColor,
-                                            qrSecondaryColor = editSecondaryColor,
-                                            qrRotationDeg = editRotation,
-                                            qrLinePosition = editLinePos,
-                                            qrCircleRadius = editCircleRadius
-                                        )
-                                    )
-                                    isEditing = false
-                                },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = PrimaryPurple,
-                                    contentColor = SurfaceWhite
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .testTag("wallet_save_style_button")
-                            ) {
-                                Text("Save", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
                     decodeError?.let { err ->
                         Text(err, style = MaterialTheme.typography.labelSmall, color = ErrorColor)
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
         }
     }
 
-    itemToDelete?.let { target ->
+    // Prompt shown ONLY when user adds a new QR and has NO saved default preset yet
+    newlyAddedQrIdToAskEdit?.let { newId ->
         AlertDialog(
-            onDismissRequest = { itemToDelete = null },
+            onDismissRequest = { newlyAddedQrIdToAskEdit = null },
             containerColor = if (amoled) TrueBlack else SurfaceContainer,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Remove QR?", color = OnSurface, fontWeight = FontWeight.Bold) },
-            text = { Text("Remove \"${target.appName}\" from your wallet?", color = OnSurfaceVariant) },
+            title = { Text("Style this QR?", color = OnSurface, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Customize the pattern & colors now, or keep it as is.",
+                    color = OnSurfaceVariant
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteSavedQr(target.id)
-                    itemToDelete = null
-                    if (savedQrs.size <= 1) isEditing = false
-                }) {
-                    Text("Remove", color = ErrorColor, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = {
+                        newlyAddedQrIdToAskEdit = null
+                        viewModel.openQrEditor(newId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryPurple, contentColor = SurfaceWhite)
+                ) {
+                    Text("Edit style", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { itemToDelete = null }) {
-                    Text("Cancel", color = OnSurfaceVariant)
+                TextButton(onClick = { newlyAddedQrIdToAskEdit = null }) {
+                    Text("Keep as is", color = OnSurfaceVariant)
                 }
             }
-        )
-    }
-}
-
-@Composable
-private fun WalletMiniAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    tint: Color = SurfaceWhite,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.09f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun WalletSliderRow(
-    label: String,
-    valueText: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
-            Text(valueText, style = MaterialTheme.typography.labelSmall, color = OnSurface, fontWeight = FontWeight.SemiBold)
-        }
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = SurfaceWhite,
-                activeTrackColor = PrimaryPurple,
-                inactiveTrackColor = SurfaceContainerHigh
-            ),
-            modifier = Modifier.height(28.dp)
         )
     }
 }

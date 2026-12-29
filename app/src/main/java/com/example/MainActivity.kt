@@ -80,6 +80,7 @@ import com.example.ui.screens.SelectIndividualsScreen
 import com.example.ui.screens.SettingsSheet
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SplitBreakdownScreen
+import com.example.ui.screens.QrEditorScreen
 import com.example.ui.screens.SplitPaymentScreen
 import com.example.ui.screens.WalletSheet
 import com.example.ui.screens.SplitSelectModal
@@ -283,6 +284,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                 ScreenState.HOME -> HomeScreen(viewModel = viewModel, scrollState = homeScrollState)
                                 ScreenState.SCANNER -> ScannerScreen(viewModel = viewModel)
                                 ScreenState.MY_QRS -> MyQrsScreen(viewModel = viewModel)
+                                ScreenState.EDIT_QR -> QrEditorScreen(viewModel = viewModel)
                                 ScreenState.ENTER_AMOUNT -> EnterAmountScreen(viewModel = viewModel)
                                 ScreenState.RECORD_CASH -> RecordCashScreen(viewModel = viewModel)
                                 ScreenState.PEOPLE -> PeopleScreen(viewModel = viewModel, listState = peopleListState)
@@ -319,6 +321,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                 if (currentScreen == ScreenState.HOME) {
                                     FloatingWalletButton(
                                         onClick = { viewModel.openWalletSheet() },
+                                        hazeState = hazeState,
                                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
                                     )
                                 } else {
@@ -330,6 +333,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                                 else -> viewModel.openRecordCashScreen()
                                             }
                                         },
+                                        hazeState = hazeState,
                                         testTag = when (currentScreen) {
                                             ScreenState.PEOPLE -> "add_individual_fab"
                                             ScreenState.GROUPS -> "create_group_fab"

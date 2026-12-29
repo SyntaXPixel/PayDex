@@ -65,6 +65,7 @@ enum class ScreenState {
     JOURNAL,
     ANALYTICS,
     MY_QRS,
+    EDIT_QR,
     PAYMENT_DETAIL,
     SPLIT_BREAKDOWN
 }
@@ -248,6 +249,12 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     private val _savedQrs = MutableStateFlow<List<SavedQrItem>>(repository.loadSavedQrs())
     val savedQrs: StateFlow<List<SavedQrItem>> = _savedQrs.asStateFlow()
+
+    private val _defaultQrPreset = MutableStateFlow<com.example.data.model.QrStylePreset?>(repository.loadDefaultQrPreset())
+    val defaultQrPreset: StateFlow<com.example.data.model.QrStylePreset?> = _defaultQrPreset.asStateFlow()
+
+    private val _editingQrId = MutableStateFlow<String?>(null)
+    val editingQrId: StateFlow<String?> = _editingQrId.asStateFlow()
 
     private val _driveSyncState = MutableStateFlow(
         repository.loadDrivePrefs().let {
@@ -657,6 +664,38 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     fun closeWalletSheet() {
         _showWalletSheet.value = false
+    }
+
+    fun openQrEditor(qrId: String) {
+        _editingQrId.value = qrId
+        _showWalletSheet.value = false
+        navigateTo(ScreenState.EDIT_QR)
+    }
+
+    fun closeQrEditorAndShowWallet() {
+        _editingQrId.value = null
+        if (_currentScreen.value == ScreenState.EDIT_QR) {
+            if (_screenBackStack.isNotEmpty()) {
+                _currentScreen.value = _screenBackStack.removeAt(_screenBackStack.lastIndex)
+            } else {
+                _currentScreen.value = ScreenState.HOME
+            }
+        }
+        _showWalletSheet.value = true
+    }
+
+    fun saveDefaultQrPreset(preset: com.example.data.model.QrStylePreset) {
+        _defaultQrPreset.value = preset
+        repository.saveDefaultQrPreset(preset)
+        scheduleOfflineBackup()
+        scheduleDriveAutoBackup()
+    }
+
+    fun clearDefaultQrPreset() {
+        _defaultQrPreset.value = null
+        repository.saveDefaultQrPreset(null)
+        scheduleOfflineBackup()
+        scheduleDriveAutoBackup()
     }
 
     fun addSavedQr(item: SavedQrItem) {

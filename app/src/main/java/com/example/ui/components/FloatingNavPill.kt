@@ -67,9 +67,10 @@ enum class NavDestination(val index: Int) {
 }
 
 /**
- * Pure borderless frosted glass backdrop blur (controlled live by [LocalGlassStrength]).
+ * Unified borderless Translucent (real Haze backdrop glass blur) modifier.
+ * Controlled live by [LocalGlassStrength] (Settings -> Translucent).
  */
-private fun Modifier.nothingFrostedGlass(
+private fun Modifier.translucentGlass(
     hazeState: HazeState?,
     glassStrength: Float,
     outlineOnly: Boolean,
@@ -100,23 +101,7 @@ private fun Modifier.nothingFrostedGlass(
 }
 
 /**
- * Pure translucent button fill (NO backdrop blur — light floating feel above changing UI).
- */
-private fun Modifier.translucentButtonSurface(
-    outlineOnly: Boolean,
-    outlineColor: Color
-): Modifier {
-    return if (outlineOnly) {
-        this
-            .background(TrueBlack.copy(alpha = 0.86f))
-            .border(1.dp, outlineColor.copy(alpha = 0.85f), CircleShape)
-    } else {
-        this.background(Color(0xFF282832).copy(alpha = 0.56f))
-    }
-}
-
-/**
- * Borderless frosted-glass Nothing-style floating navigation capsule.
+ * Borderless translucent floating navigation capsule.
  */
 @Composable
 fun FloatingNavPill(
@@ -147,7 +132,7 @@ fun FloatingNavPill(
                 .fillMaxWidth(0.92f)
                 .height(64.dp)
                 .clip(CircleShape)
-                .nothingFrostedGlass(
+                .translucentGlass(
                     hazeState = hazeState,
                     glassStrength = glassStrength,
                     outlineOnly = outlineOnly,
@@ -200,15 +185,16 @@ fun FloatingNavPill(
 }
 
 /**
- * Translucent floating Wallet button shown on Home (replaces Add on Home).
- * Uses clean translucency (no heavy blur) so it feels light right above the UI.
+ * Borderless translucent floating Wallet button shown on Home.
  */
 @Composable
 fun FloatingWalletButton(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val outlineOnly = LocalOutlineMode.current
+    val glassStrength = LocalGlassStrength.current
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -228,7 +214,9 @@ fun FloatingWalletButton(
                 .size(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .clip(CircleShape)
-                .translucentButtonSurface(
+                .translucentGlass(
+                    hazeState = hazeState,
+                    glassStrength = glassStrength,
                     outlineOnly = outlineOnly,
                     outlineColor = PrimaryPurple
                 )
@@ -247,17 +235,18 @@ fun FloatingWalletButton(
 }
 
 /**
- * Clean translucent floating Add button — shared identically across Journal, People, and Groups.
- * Uses pure translucency (no heavy blur) so it floats smoothly above changing UI.
+ * Borderless translucent floating Add button — shared across Journal, People, and Groups.
  */
 @Composable
 fun FloatingAddButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     label: String = "Add",
     testTag: String = "floating_add_fab"
 ) {
     val outlineOnly = LocalOutlineMode.current
+    val glassStrength = LocalGlassStrength.current
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -277,7 +266,9 @@ fun FloatingAddButton(
                 .height(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .clip(CircleShape)
-                .translucentButtonSurface(
+                .translucentGlass(
+                    hazeState = hazeState,
+                    glassStrength = glassStrength,
                     outlineOnly = outlineOnly,
                     outlineColor = PrimaryPurple
                 )
@@ -306,7 +297,7 @@ fun FloatingAddButton(
 }
 
 /**
- * Purple-tinted borderless glass-blur floating Scan UPI button.
+ * Purple-tinted borderless translucent floating Scan UPI button.
  */
 @Composable
 fun FloatingScanQrButton(
@@ -335,7 +326,7 @@ fun FloatingScanQrButton(
                 .size(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .clip(CircleShape)
-                .nothingFrostedGlass(
+                .translucentGlass(
                     hazeState = hazeState,
                     glassStrength = glassStrength,
                     outlineOnly = outlineOnly,
