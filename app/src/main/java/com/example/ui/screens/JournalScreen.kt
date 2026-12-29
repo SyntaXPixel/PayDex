@@ -117,6 +117,7 @@ fun JournalScreen(
     val spendInsight by viewModel.spendInsight.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
     val allTransactions by viewModel.allTransactions.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
 
     val rSweep by animateFloatAsState(
         targetValue = 360f * (spendInsight.rentPercent / 100f),
@@ -215,6 +216,7 @@ fun JournalScreen(
 
                     ThemedProfileAvatar(
                         onClick = { viewModel.openProfileSheet() },
+                        avatarUrl = userProfile.avatarUrl,
                         testTag = "journal_profile_avatar"
                     )
                 }
@@ -597,53 +599,6 @@ fun JournalScreen(
                             onClick = { viewModel.selectTransactionForDetails(tx.id) }
                         )
                     }
-                }
-            }
-        }
-
-        // Add FAB matching Scan QR & PayDex bold colorful floating pill style
-        if (allTransactions.isNotEmpty() || searchQuery.isNotBlank() || activeFilter != JournalFilter.ALL || activeCategory != null) {
-            val outlineOnlyFab = LocalOutlineMode.current
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(bottom = 86.dp, start = 22.dp)
-                    .height(58.dp)
-                    .then(
-                        if (!outlineOnlyFab) Modifier.shadow(
-                            elevation = 12.dp,
-                            shape = CircleShape,
-                            spotColor = PrimaryPurple.copy(alpha = 0.55f)
-                        ) else Modifier
-                    )
-                    .clip(CircleShape)
-                    .background(if (outlineOnlyFab) TrueBlack else PrimaryPurple)
-                    .then(
-                        if (outlineOnlyFab) Modifier.border(1.dp, PrimaryPurple.copy(alpha = 0.85f), CircleShape)
-                        else Modifier
-                    )
-                    .bentoClickable(scaleDown = 0.92f) { viewModel.openRecordCashScreen() }
-                    .padding(horizontal = 20.dp)
-                    .testTag("record_cash_fab"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add",
-                        tint = SurfaceWhite,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = "Add",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = SurfaceWhite,
-                        fontWeight = FontWeight.ExtraBold
-                    )
                 }
             }
         }

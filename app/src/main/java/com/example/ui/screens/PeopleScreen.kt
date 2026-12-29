@@ -90,6 +90,7 @@ fun PeopleScreen(
     val balanceFilter by viewModel.peopleBalanceFilter.collectAsStateWithLifecycle()
     val contactBalances by viewModel.contactBalances.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
 
     val df = DecimalFormat("#,##0")
 
@@ -185,7 +186,11 @@ fun PeopleScreen(
                         }
                     }
 
-                    ThemedProfileAvatar(onClick = { viewModel.openProfileSheet() })
+                    ThemedProfileAvatar(
+                        onClick = { viewModel.openProfileSheet() },
+                        avatarUrl = userProfile.avatarUrl,
+                        testTag = "people_profile_avatar"
+                    )
                 }
             }
 
@@ -343,45 +348,6 @@ fun PeopleScreen(
 
                 item {
                     Spacer(modifier = Modifier.height(140.dp))
-                }
-            }
-        }
-
-        // Add FAB (only when list already has items; empty card has centered CTA)
-        if (people.isNotEmpty() || searchQuery.isNotBlank() || balanceFilter != PeopleBalanceFilter.ALL) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(bottom = 86.dp, start = 20.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .shadow(elevation = 12.dp, shape = CircleShape, spotColor = PrimaryPurple)
-                        .clip(CircleShape)
-                        .background(PrimaryPurple)
-                        .bentoClickable(scaleDown = 0.93f) { viewModel.openAddIndividualSheet(null) }
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                        .testTag("add_individual_fab"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Add",
-                            tint = SurfaceWhite,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Add",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = SurfaceWhite,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
                 }
             }
         }

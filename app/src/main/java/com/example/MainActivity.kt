@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
+import com.example.ui.components.FloatingAddButton
 import com.example.ui.components.FloatingNavPill
 import com.example.ui.components.FloatingScanQrButton
 import com.example.ui.components.NavDestination
@@ -305,6 +306,22 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                 else -> NavDestination.HOME
                             }
                             Box(modifier = Modifier.fillMaxSize()) {
+                                FloatingAddButton(
+                                    onClick = {
+                                        when (currentScreen) {
+                                            ScreenState.PEOPLE -> viewModel.openAddIndividualSheet(null)
+                                            ScreenState.GROUPS -> viewModel.openCreateGroupSheet()
+                                            else -> viewModel.openRecordCashScreen()
+                                        }
+                                    },
+                                    testTag = when (currentScreen) {
+                                        ScreenState.PEOPLE -> "add_individual_fab"
+                                        ScreenState.GROUPS -> "create_group_fab"
+                                        ScreenState.JOURNAL -> "record_cash_fab"
+                                        else -> "floating_add_fab"
+                                    },
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+                                )
                                 FloatingScanQrButton(
                                     onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
                                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)

@@ -25,12 +25,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,10 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandYellow
 import com.example.ui.theme.LocalOutlineMode
@@ -58,11 +62,24 @@ enum class NavDestination(val index: Int) {
     GROUPS(3)
 }
 
-private val DarkNavCapsule = Color(0xFF16161A)
+// Nothing OS-style frosted translucent dark glass tokens
+private val NothingGlassBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color(0xFF2E2E36).copy(alpha = 0.62f),
+        Color(0xFF141418).copy(alpha = 0.54f)
+    )
+)
+
+private val NothingGlassBorderBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.30f),
+        Color.White.copy(alpha = 0.10f)
+    )
+)
 
 /**
- * Sleek dark floating navigation capsule with a crisp gliding white circular indicator.
- * Hoisted at the app root so the pill stays anchored while tab screens animate cleanly.
+ * Translucent Nothing-style floating navigation capsule with a crisp gliding white indicator.
+ * Hoisted at the app root so it stays anchored while tab screens animate smoothly underneath.
  */
 @Composable
 fun FloatingNavPill(
@@ -79,12 +96,6 @@ fun FloatingNavPill(
         Triple(NavDestination.GROUPS, Icons.Filled.Groups, "nav_groups")
     )
 
-    val pillBg by animateColorAsState(
-        targetValue = if (outlineOnly) TrueBlack else DarkNavCapsule,
-        animationSpec = tween(PayDexMotion.DURATION_QUICK),
-        label = "nav_pill_bg"
-    )
-
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -96,20 +107,17 @@ fun FloatingNavPill(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .height(64.dp)
-                .then(
-                    if (!outlineOnly) Modifier.shadow(
-                        elevation = 20.dp,
-                        shape = CircleShape,
-                        spotColor = Color.Black.copy(alpha = 0.55f),
-                        ambientColor = Color.Black.copy(alpha = 0.4f)
-                    ) else Modifier
-                )
                 .clip(CircleShape)
-                .background(pillBg)
-                .border(
-                    width = 1.dp,
-                    color = if (outlineOnly) PrimaryPurple.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
-                    shape = CircleShape
+                .then(
+                    if (outlineOnly) {
+                        Modifier
+                            .background(TrueBlack.copy(alpha = 0.88f))
+                            .border(1.dp, PrimaryPurple.copy(alpha = 0.65f), CircleShape)
+                    } else {
+                        Modifier
+                            .background(NothingGlassBrush)
+                            .border(1.dp, NothingGlassBorderBrush, CircleShape)
+                    }
                 )
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
@@ -128,7 +136,7 @@ fun FloatingNavPill(
                     .offset(x = indicatorOffset)
                     .size(indicatorSize)
                     .clip(CircleShape)
-                    .background(if (outlineOnly) TrueBlack else SurfaceWhite)
+                    .background(if (outlineOnly) TrueBlack else SurfaceWhite.copy(alpha = 0.94f))
                     .then(
                         if (outlineOnly) Modifier.border(1.dp, PrimaryPurple, CircleShape)
                         else Modifier
@@ -159,8 +167,72 @@ fun FloatingNavPill(
 }
 
 /**
- * Floating Scan QR button: vibrant purple circle with crisp white QR icon
- * (pure #000000 with minimal colored outline + white icon only in Outline Mode).
+ * Translucent Nothing-style floating Add button — shared identically across root tabs.
+ */
+@Composable
+fun FloatingAddButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Add",
+    testTag: String = "floating_add_fab"
+) {
+    val outlineOnly = LocalOutlineMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = 90.dp, start = 22.dp),
+        contentAlignment = Alignment.BottomStart
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = Color.Transparent,
+            border = null,
+            shadowElevation = 0.dp,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .height(58.dp)
+                .m3PressScale(interactionSource, scaleDown = 0.92f)
+                .clip(CircleShape)
+                .then(
+                    if (outlineOnly) {
+                        Modifier
+                            .background(TrueBlack.copy(alpha = 0.88f))
+                            .border(1.dp, PrimaryPurple.copy(alpha = 0.85f), CircleShape)
+                    } else {
+                        Modifier
+                            .background(NothingGlassBrush)
+                            .border(1.dp, NothingGlassBorderBrush, CircleShape)
+                    }
+                )
+                .testTag(testTag)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = label,
+                    tint = SurfaceWhite,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SurfaceWhite,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Translucent Nothing-style floating Scan QR button matching the nav pill & Add button.
  */
 @Composable
 fun FloatingScanQrButton(
@@ -168,12 +240,7 @@ fun FloatingScanQrButton(
     modifier: Modifier = Modifier
 ) {
     val outlineOnly = LocalOutlineMode.current
-
-    val bgColor by animateColorAsState(
-        targetValue = if (outlineOnly) TrueBlack else PrimaryPurple,
-        animationSpec = tween(PayDexMotion.DURATION_QUICK),
-        label = "scan_fab_bg"
-    )
+    val interactionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
@@ -181,17 +248,26 @@ fun FloatingScanQrButton(
             .padding(bottom = 90.dp, end = 22.dp),
         contentAlignment = Alignment.BottomEnd
     ) {
-        val interactionSource = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
             shape = CircleShape,
-            color = bgColor,
+            color = Color.Transparent,
             border = if (outlineOnly) BorderStroke(1.dp, BrandYellow.copy(alpha = 0.85f)) else null,
-            shadowElevation = if (outlineOnly) 0.dp else 14.dp,
+            shadowElevation = 0.dp,
             interactionSource = interactionSource,
             modifier = Modifier
                 .size(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
+                .clip(CircleShape)
+                .then(
+                    if (outlineOnly) {
+                        Modifier.background(TrueBlack.copy(alpha = 0.88f))
+                    } else {
+                        Modifier
+                            .background(NothingGlassBrush)
+                            .border(1.dp, NothingGlassBorderBrush, CircleShape)
+                    }
+                )
                 .testTag("floating_scan_qr_fab")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -199,7 +275,7 @@ fun FloatingScanQrButton(
                     imageVector = Icons.Filled.QrCodeScanner,
                     contentDescription = "Scan",
                     tint = SurfaceWhite,
-                    modifier = Modifier.size(27.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
         }
@@ -226,7 +302,7 @@ private fun NavPillIconItem(
             isSelected && outlineOnly -> PrimaryPurple
             isSelected -> PureBlack
             outlineOnly -> OutlineVariant.copy(alpha = 0.9f)
-            else -> Color.White.copy(alpha = 0.62f)
+            else -> Color.White.copy(alpha = 0.74f)
         },
         animationSpec = tween(PayDexMotion.DURATION_QUICK, easing = PayDexMotion.StandardEasing),
         label = "pill_icon_tint"

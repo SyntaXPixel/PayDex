@@ -85,6 +85,7 @@ fun GroupsScreen(
     val groups by viewModel.filteredGroups.collectAsStateWithLifecycle()
     val searchQuery by viewModel.groupSearchQuery.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
 
     Box(
         modifier = modifier
@@ -178,7 +179,11 @@ fun GroupsScreen(
                         }
                     }
 
-                    ThemedProfileAvatar(onClick = { viewModel.openProfileSheet() })
+                    ThemedProfileAvatar(
+                        onClick = { viewModel.openProfileSheet() },
+                        avatarUrl = userProfile.avatarUrl,
+                        testTag = "groups_profile_avatar"
+                    )
                 }
             }
 
@@ -311,8 +316,8 @@ fun GroupsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(Icons.Filled.Add, contentDescription = "New", tint = SurfaceWhite, modifier = Modifier.size(18.dp))
-                                        Text("New", style = MaterialTheme.typography.labelLarge, color = SurfaceWhite)
+                                        Icon(Icons.Filled.Add, contentDescription = "Add", tint = SurfaceWhite, modifier = Modifier.size(18.dp))
+                                        Text("Add", style = MaterialTheme.typography.labelLarge, color = SurfaceWhite)
                                     }
                                 }
                             }
@@ -330,45 +335,6 @@ fun GroupsScreen(
 
                 item {
                     Spacer(modifier = Modifier.height(140.dp))
-                }
-            }
-        }
-
-        // New Group FAB (only when groups exist or searching; empty card has centered CTA)
-        if (groups.isNotEmpty() || searchQuery.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(bottom = 86.dp, start = 20.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .shadow(elevation = 12.dp, shape = CircleShape, spotColor = PrimaryPurple)
-                        .clip(CircleShape)
-                        .background(PrimaryPurple)
-                        .bentoClickable(scaleDown = 0.93f) { viewModel.openCreateGroupSheet() }
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                        .testTag("create_group_fab"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "New",
-                            tint = SurfaceWhite,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "New",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = SurfaceWhite,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
                 }
             }
         }
