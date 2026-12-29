@@ -83,6 +83,8 @@ import com.example.ui.screens.SplitPaymentScreen
 import com.example.ui.screens.SplitSelectModal
 import com.example.ui.screens.SwitchPayeeSheet
 import com.example.ui.theme.MyApplicationTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.example.ui.theme.OnSurface
 import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurpleLight
@@ -119,7 +121,8 @@ class MainActivity : FragmentActivity() {
             MyApplicationTheme(
                 amoledMode = settings.amoledMode,
                 outlineMode = settings.outlineMode,
-                hapticsEnabled = settings.hapticsEnabled
+                hapticsEnabled = settings.hapticsEnabled,
+                glassStrength = settings.glassStrength
             ) {
                 PayDexApp(viewModel = viewModel)
             }
@@ -234,9 +237,13 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                 if (isSetupVisible) {
                     SetupScreen(viewModel = viewModel)
                 } else {
+                    val hazeState = rememberHazeState()
                     Box(modifier = Modifier.fillMaxSize()) {
                         AnimatedContent(
                             targetState = currentScreen,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(state = hazeState),
                             transitionSpec = {
                                 val isTabSwitch = initialState in rootTabs && targetState in rootTabs
                                 val isReturningHome = targetState == ScreenState.HOME && initialState !in rootTabs
@@ -314,6 +321,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                             else -> viewModel.openRecordCashScreen()
                                         }
                                     },
+                                    hazeState = hazeState,
                                     testTag = when (currentScreen) {
                                         ScreenState.PEOPLE -> "add_individual_fab"
                                         ScreenState.GROUPS -> "create_group_fab"
@@ -324,10 +332,12 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                 )
                                 FloatingScanQrButton(
                                     onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
+                                    hazeState = hazeState,
                                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
                                 )
                                 FloatingNavPill(
                                     currentDestination = activeDest,
+                                    hazeState = hazeState,
                                     onNavigate = { dest ->
                                         when (dest) {
                                             NavDestination.HOME -> viewModel.navigateToTab(ScreenState.HOME)

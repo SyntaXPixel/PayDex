@@ -1944,6 +1944,14 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         scheduleOfflineBackup()
     }
 
+    fun updateGlassStrength(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        val updated = _appSettings.value.copy(glassStrength = clamped)
+        _appSettings.value = updated
+        repository.saveAppSettings(updated)
+        scheduleOfflineBackup()
+    }
+
     fun exportCsv(context: Context) {
         val list = allTransactions.value
         if (list.isEmpty()) {

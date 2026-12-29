@@ -125,7 +125,8 @@ data class AppSettings(
     val outlineMode: Boolean = false,
     val autoLearnQrNames: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val setupCompleted: Boolean = false
+    val setupCompleted: Boolean = false,
+    val glassStrength: Float = 0.45f
 )
 
 data class DrivePrefs(

@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -21,6 +22,9 @@ val LocalAmoledMode = staticCompositionLocalOf { false }
 val LocalOutlineMode = staticCompositionLocalOf { false }
 
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
+
+/** 0f = lightest clear glass, 1f = deepest frosted blur. */
+val LocalGlassStrength = compositionLocalOf { 0.45f }
 
 val TrueBlack = Color(0xFF000000)
 
@@ -100,6 +104,7 @@ fun MyApplicationTheme(
     amoledMode: Boolean = false,
     outlineMode: Boolean = false,
     hapticsEnabled: Boolean = true,
+    glassStrength: Float = 0.45f,
     content: @Composable () -> Unit
 ) {
     val view = LocalView.current
@@ -117,7 +122,8 @@ fun MyApplicationTheme(
     CompositionLocalProvider(
         LocalAmoledMode provides amoledMode,
         LocalOutlineMode provides effectiveOutline,
-        LocalHapticsEnabled provides hapticsEnabled
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalGlassStrength provides glassStrength.coerceIn(0f, 1f)
     ) {
         MaterialTheme(
             colorScheme = if (amoledMode) PayDexAmoledColorScheme else PayDexColorScheme,

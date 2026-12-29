@@ -432,6 +432,7 @@ class LocalAccountManager(private val context: Context?) {
 
         root.put("settings", JSONObject().apply {
             put("amoledMode", snapshot.settings.amoledMode)
+            put("glassStrength", snapshot.settings.glassStrength.toDouble())
             put("outlineMode", snapshot.settings.outlineMode)
             put("autoLearnQrNames", snapshot.settings.autoLearnQrNames)
             put("hapticsEnabled", snapshot.settings.hapticsEnabled)
@@ -667,6 +668,7 @@ class LocalAccountManager(private val context: Context?) {
             ),
             settings = AppSettings(
                 amoledMode = sObj.optBoolean("amoledMode", false),
+                glassStrength = sObj.optDouble("glassStrength", 0.45).toFloat().coerceIn(0f, 1f),
                 outlineMode = sObj.optBoolean("outlineMode", false),
                 autoLearnQrNames = sObj.optBoolean("autoLearnQrNames", true),
                 hapticsEnabled = sObj.optBoolean("hapticsEnabled", true),

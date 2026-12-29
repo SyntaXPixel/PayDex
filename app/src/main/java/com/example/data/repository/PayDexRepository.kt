@@ -165,7 +165,8 @@ class PayDexRepository(
             outlineMode = p.getBoolean("outline_mode", false),
             autoLearnQrNames = p.getBoolean("auto_learn_qr_names", true),
             hapticsEnabled = p.getBoolean("haptics_enabled", true),
-            setupCompleted = p.getBoolean("setup_completed", false)
+            setupCompleted = p.getBoolean("setup_completed", false),
+            glassStrength = p.getFloat("glass_strength", 0.45f).coerceIn(0f, 1f)
         )
     }
 
@@ -176,6 +177,7 @@ class PayDexRepository(
             ?.putBoolean("auto_learn_qr_names", settings.autoLearnQrNames)
             ?.putBoolean("haptics_enabled", settings.hapticsEnabled)
             ?.putBoolean("setup_completed", settings.setupCompleted)
+            ?.putFloat("glass_strength", settings.glassStrength.coerceIn(0f, 1f))
             ?.apply()
     }
 

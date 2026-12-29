@@ -41,19 +41,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandYellow
+import com.example.ui.theme.LocalGlassStrength
 import com.example.ui.theme.LocalOutlineMode
 import com.example.ui.theme.OutlineVariant
 import com.example.ui.theme.PrimaryPurple
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 
 enum class NavDestination(val index: Int) {
     HOME(0),
@@ -62,32 +65,49 @@ enum class NavDestination(val index: Int) {
     GROUPS(3)
 }
 
-// Nothing OS-style frosted translucent dark glass tokens
-private val NothingGlassBrush = Brush.verticalGradient(
-    colors = listOf(
-        Color(0xFF2E2E36).copy(alpha = 0.62f),
-        Color(0xFF141418).copy(alpha = 0.54f)
-    )
-)
+/**
+ * Pure borderless frosted glass backdrop modifier (Nothing OS / Glassmorphism style).
+ * Controlled live by [LocalGlassStrength] (0f = clearest subtle blur, 1f = deep frost).
+ */
+private fun Modifier.nothingFrostedGlass(
+    hazeState: HazeState?,
+    glassStrength: Float,
+    outlineOnly: Boolean,
+    outlineColor: Color
+): Modifier {
+    if (outlineOnly) {
+        return this
+            .background(TrueBlack.copy(alpha = 0.88f))
+            .border(1.dp, outlineColor.copy(alpha = 0.85f), CircleShape)
+    }
+    val s = glassStrength.coerceIn(0f, 1f)
+    val blurDp = (6f + s * 30f).dp
+    val tintAlpha = 0.10f + s * 0.50f
+    val glassTint = Color(0xFF18181E).copy(alpha = tintAlpha)
 
-private val NothingGlassBorderBrush = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.30f),
-        Color.White.copy(alpha = 0.10f)
-    )
-)
+    return if (hazeState != null) {
+        this.hazeEffect(state = hazeState) {
+            blurRadius = blurDp
+            tints = listOf(HazeTint(glassTint))
+            noiseFactor = 0.05f
+        }
+    } else {
+        this.background(glassTint)
+    }
+}
 
 /**
- * Translucent Nothing-style floating navigation capsule with a crisp gliding white indicator.
- * Hoisted at the app root so it stays anchored while tab screens animate smoothly underneath.
+ * Borderless frosted-glass Nothing-style floating navigation capsule.
  */
 @Composable
 fun FloatingNavPill(
     currentDestination: NavDestination,
     onNavigate: (NavDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val outlineOnly = LocalOutlineMode.current
+    val glassStrength = LocalGlassStrength.current
 
     val items = listOf(
         Triple(NavDestination.HOME, Icons.Filled.Home, "nav_home"),
@@ -108,16 +128,11 @@ fun FloatingNavPill(
                 .fillMaxWidth(0.92f)
                 .height(64.dp)
                 .clip(CircleShape)
-                .then(
-                    if (outlineOnly) {
-                        Modifier
-                            .background(TrueBlack.copy(alpha = 0.88f))
-                            .border(1.dp, PrimaryPurple.copy(alpha = 0.65f), CircleShape)
-                    } else {
-                        Modifier
-                            .background(NothingGlassBrush)
-                            .border(1.dp, NothingGlassBorderBrush, CircleShape)
-                    }
+                .nothingFrostedGlass(
+                    hazeState = hazeState,
+                    glassStrength = glassStrength,
+                    outlineOnly = outlineOnly,
+                    outlineColor = PrimaryPurple
                 )
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
@@ -129,7 +144,7 @@ fun FloatingNavPill(
                 label = "nav_indicator_offset"
             )
 
-            // Crisp gliding white circle indicator behind the selected icon
+            // Smooth gliding indicator inside the borderless frosted capsule
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -167,16 +182,18 @@ fun FloatingNavPill(
 }
 
 /**
- * Translucent Nothing-style floating Add button — shared identically across root tabs.
+ * Borderless frosted-glass floating Add button — shared identically across root tabs.
  */
 @Composable
 fun FloatingAddButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     label: String = "Add",
     testTag: String = "floating_add_fab"
 ) {
     val outlineOnly = LocalOutlineMode.current
+    val glassStrength = LocalGlassStrength.current
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -196,16 +213,11 @@ fun FloatingAddButton(
                 .height(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .clip(CircleShape)
-                .then(
-                    if (outlineOnly) {
-                        Modifier
-                            .background(TrueBlack.copy(alpha = 0.88f))
-                            .border(1.dp, PrimaryPurple.copy(alpha = 0.85f), CircleShape)
-                    } else {
-                        Modifier
-                            .background(NothingGlassBrush)
-                            .border(1.dp, NothingGlassBorderBrush, CircleShape)
-                    }
+                .nothingFrostedGlass(
+                    hazeState = hazeState,
+                    glassStrength = glassStrength,
+                    outlineOnly = outlineOnly,
+                    outlineColor = PrimaryPurple
                 )
                 .testTag(testTag)
         ) {
@@ -232,14 +244,16 @@ fun FloatingAddButton(
 }
 
 /**
- * Translucent Nothing-style floating Scan QR button matching the nav pill & Add button.
+ * Borderless frosted-glass floating Scan QR button matching the nav pill & Add button.
  */
 @Composable
 fun FloatingScanQrButton(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val outlineOnly = LocalOutlineMode.current
+    val glassStrength = LocalGlassStrength.current
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -259,14 +273,11 @@ fun FloatingScanQrButton(
                 .size(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .clip(CircleShape)
-                .then(
-                    if (outlineOnly) {
-                        Modifier.background(TrueBlack.copy(alpha = 0.88f))
-                    } else {
-                        Modifier
-                            .background(NothingGlassBrush)
-                            .border(1.dp, NothingGlassBorderBrush, CircleShape)
-                    }
+                .nothingFrostedGlass(
+                    hazeState = hazeState,
+                    glassStrength = glassStrength,
+                    outlineOnly = outlineOnly,
+                    outlineColor = BrandYellow
                 )
                 .testTag("floating_scan_qr_fab")
         ) {
@@ -302,7 +313,7 @@ private fun NavPillIconItem(
             isSelected && outlineOnly -> PrimaryPurple
             isSelected -> PureBlack
             outlineOnly -> OutlineVariant.copy(alpha = 0.9f)
-            else -> Color.White.copy(alpha = 0.74f)
+            else -> Color.White.copy(alpha = 0.78f)
         },
         animationSpec = tween(PayDexMotion.DURATION_QUICK, easing = PayDexMotion.StandardEasing),
         label = "pill_icon_tint"
