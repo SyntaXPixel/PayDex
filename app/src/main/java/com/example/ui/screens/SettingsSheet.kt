@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
@@ -65,9 +66,11 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -87,6 +90,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +133,7 @@ import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TrueBlack
 import com.example.ui.theme.neutralSurface
+import com.example.ui.viewmodel.DriveBackupProfileInfo
 import com.example.ui.viewmodel.DriveSyncState
 import com.example.ui.viewmodel.PayDexViewModel
 import com.example.util.BiometricLockHelper
@@ -137,7 +142,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class DriveAction { CONNECT, SWITCH_GMAIL, BACKUP, RESTORE, REFRESH_LIST, DELETE_BACKUP, DELETE_EVERYWHERE }
+private enum class DriveAction {
+    CONNECT,
+    SWITCH_GMAIL,
+    BACKUP,
+    RESTORE,
+    MANAGE_LIST,
+    DELETE_BACKUP,
+    DELETE_EVERYWHERE,
+    DELETE_REMOTE_FILE,
+    RESTORE_REMOTE_FILE
+}
 
 private data class SettingsPermEntry(
     val key: String,
@@ -176,9 +191,21 @@ private fun formatDriveSubtitle(state: DriveSyncState, activeAccount: LocalAccou
 private fun backupStatusColor(status: String): Color = when {
     status.contains("Backed up", ignoreCase = true) -> SoftSageText
     status.contains("not backed up", ignoreCase = true) -> AmberOwed
+    status.contains("pending", ignoreCase = true) -> AmberOwed
     status.contains("failed", ignoreCase = true) -> ErrorColor
     else -> OnSurfaceVariant
 }
+
+private fun formatProfileBackupLine(acct: LocalAccount): String = when {
+    !acct.backupEnabled -> "Backup off"
+    acct.lastBackupStatus.equals("Backup failed", ignoreCase = true) -> "Backup failed"
+    acct.hasUnsyncedChanges -> "Changes not backed up"
+    acct.lastBackedUpAt > 0L -> "Backed up ${formatRelativeTime(acct.lastBackedUpAt)}"
+    else -> "Not backed up yet"
+}
+
+private fun LocalAccount.hasDriveBackup(): Boolean =
+    lastBackedUpAt > 0L || lastBackupStatus.contains("Backed up", ignoreCase = true)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,7 +225,14 @@ fun SettingsSheet(
     val driveState by viewModel.driveSyncState.collectAsStateWithLifecycle()
     val driveFoundProfiles by viewModel.driveFoundProfiles.collectAsStateWithLifecycle()
     val showDriveFoundProfilesDialog by viewModel.showDriveFoundProfilesDialog.collectAsStateWithLifecycle()
+    val driveRemoteBackups by viewModel.driveRemoteBackups.collectAsStateWithLifecycle()
+    val showDriveManageDialog by viewModel.showDriveManageDialog.collectAsStateWithLifecycle()
+    val isLoadingRemoteBackups by viewModel.isLoadingRemoteBackups.collectAsStateWithLifecycle()
     val appLockState by viewModel.appLockState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.ensureDriveEmailLoaded(context)
+    }
 
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
     val canBiometric = remember(context) { BiometricLockHelper.canUseBiometric(context) }
@@ -209,12 +243,15 @@ fun SettingsSheet(
     var showAllAppsSheet by remember { mutableStateOf(false) }
     var showNewProfileDialog by remember { mutableStateOf(false) }
     var profileToDelete by remember { mutableStateOf<LocalAccount?>(null) }
+    var profileBackupToDelete by remember { mutableStateOf<LocalAccount?>(null) }
     var profileToDeleteEverywhereConfirm by remember { mutableStateOf<LocalAccount?>(null) }
+    var remoteBackupToDelete by remember { mutableStateOf<DriveBackupProfileInfo?>(null) }
     var showReplaceLocalConfirm by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
 
     var pendingDriveAction by remember { mutableStateOf<DriveAction?>(null) }
     var pendingDriveProfileId by remember { mutableStateOf<String?>(null) }
+    var pendingRemoteBackup by remember { mutableStateOf<DriveBackupProfileInfo?>(null) }
     var localDriveError by remember { mutableStateOf<String?>(null) }
 
     // Runtime permissions (native Allow popup first, App Settings only if permanently denied)
@@ -329,25 +366,36 @@ fun SettingsSheet(
     ) { result ->
         val action = pendingDriveAction
         val targetId = pendingDriveProfileId
+        val targetRemote = pendingRemoteBackup
         pendingDriveAction = null
         pendingDriveProfileId = null
+        pendingRemoteBackup = null
 
         val runAuthorized: (String) -> Unit = { token ->
             when (action) {
-                DriveAction.CONNECT, DriveAction.SWITCH_GMAIL, DriveAction.BACKUP -> {
+                DriveAction.CONNECT, DriveAction.SWITCH_GMAIL -> {
+                    viewModel.connectDriveAndCheck(context, accessToken = token)
+                }
+                DriveAction.BACKUP -> {
                     viewModel.backupToDrive(context, accessToken = token)
                 }
                 DriveAction.RESTORE -> {
                     viewModel.restoreFromDrive(context, accessToken = token)
                 }
-                DriveAction.REFRESH_LIST -> {
-                    viewModel.refreshDriveFoundProfiles(context)
+                DriveAction.MANAGE_LIST -> {
+                    viewModel.openDriveManageBackups(context, accessToken = token)
                 }
                 DriveAction.DELETE_BACKUP -> {
-                    if (targetId != null) viewModel.deleteProfileBackupOnly(context, targetId)
+                    if (targetId != null) viewModel.deleteProfileBackupOnly(context, targetId, accessToken = token)
                 }
                 DriveAction.DELETE_EVERYWHERE -> {
-                    if (targetId != null) viewModel.deleteProfileEverywhere(context, targetId)
+                    if (targetId != null) viewModel.deleteProfileEverywhere(context, targetId, accessToken = token)
+                }
+                DriveAction.DELETE_REMOTE_FILE -> {
+                    if (targetRemote != null) viewModel.deleteSingleDriveBackup(context, targetRemote, accessToken = token)
+                }
+                DriveAction.RESTORE_REMOTE_FILE -> {
+                    if (targetRemote != null) viewModel.restoreSingleDriveBackup(context, targetRemote, accessToken = token)
                 }
                 null -> Unit
             }
@@ -360,7 +408,7 @@ fun SettingsSheet(
             localDriveError = null
             viewModel.handleDriveAuthResult(context, result.data, onAuthorized = runAuthorized)
         } else if (action != null) {
-            localDriveError = "Google Drive authorization didn't complete."
+            localDriveError = "Google Drive authorization canceled."
         }
     }
 
@@ -371,6 +419,7 @@ fun SettingsSheet(
         } catch (e: Exception) {
             pendingDriveAction = null
             pendingDriveProfileId = null
+            pendingRemoteBackup = null
             localDriveError = e.localizedMessage ?: "Could not open Google Drive picker."
         }
     }
@@ -446,80 +495,71 @@ fun SettingsSheet(
                 }
             }
 
-            // 1. PROFILES (Offline Books)
+            // 1. PROFILES (Offline Books — clean 1-tap switcher)
             UtilitySection(title = "Profiles") {
                 if (savedAccounts.isEmpty()) {
                     SettingsRow(
                         icon = Icons.Filled.Person,
+                        iconTint = PrimaryPurple,
                         title = profile.name.ifBlank { "Personal" },
-                        subtitle = if (driveState.connected) "Offline only" else "Stored on this phone",
+                        subtitle = "Stored on this phone",
                         trailing = {
-                            Text(
-                                text = "Active",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = PrimaryPurple,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(PrimaryPurple.copy(alpha = 0.18f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Active",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryPurple,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     )
                 } else {
                     savedAccounts.forEachIndexed { idx, acct ->
                         val isActive = activeAccount?.id == acct.id
-                        val statusLabel = acct.lastBackupStatus.ifBlank {
-                            if (acct.lastBackedUpAt > 0L && !acct.hasUnsyncedChanges) "Backed up"
-                            else if (acct.hasUnsyncedChanges) "Changes not backed up"
-                            else "Offline only"
-                        }
                         val entryLabel = "${acct.entryCount} ${if (acct.entryCount == 1) "entry" else "entries"}"
                         val phonePart = if (acct.phone.isNotBlank()) " · ${acct.phone}" else ""
+                        val initial = acct.displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "P"
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (!isActive) viewModel.switchProfile(acct.id)
+                                    viewModel.switchProfile(acct.id, closeOverlays = true)
                                 }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(if (isActive) PrimaryPurple.copy(alpha = 0.2f) else SurfaceContainerHigh),
+                                    .background(if (isActive) PrimaryPurple else SurfaceContainerHigh),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = if (isActive) Icons.Filled.CheckCircle else Icons.Filled.Person,
-                                    contentDescription = acct.displayName,
-                                    tint = if (isActive) PrimaryPurple else OnSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = initial,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isActive) SurfaceWhite else OnSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = acct.displayName.ifBlank { "Personal" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = OnSurface,
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (isActive) {
-                                        Text(
-                                            text = "Active",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = PrimaryPurple,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = acct.displayName.ifBlank { "Personal" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnSurface,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = "$entryLabel$phonePart",
                                     style = MaterialTheme.typography.labelSmall,
@@ -527,33 +567,43 @@ fun SettingsSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = backupStatusColor(statusLabel),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Switch(
-                                    checked = acct.backupEnabled,
-                                    onCheckedChange = { enabled ->
-                                        viewModel.toggleProfileBackup(acct.id, enabled)
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = SurfaceWhite,
-                                        checkedTrackColor = PrimaryPurple,
-                                        checkedBorderColor = PrimaryPurple,
-                                        uncheckedThumbColor = OnSurfaceVariant,
-                                        uncheckedTrackColor = SurfaceContainerHigh,
-                                        uncheckedBorderColor = OutlineVariant
-                                    )
-                                )
+                                if (isActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(PrimaryPurple.copy(alpha = 0.18f))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            text = "Active",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PrimaryPurple,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(SurfaceContainerHigh)
+                                            .clickable { viewModel.switchProfile(acct.id, closeOverlays = true) }
+                                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            text = "Use",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OnSurface,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
@@ -591,6 +641,12 @@ fun SettingsSheet(
 
             // 2. BACKUP (Google Drive shelf)
             UtilitySection(title = "Backup") {
+                val gmailLabel = when {
+                    !driveState.connected -> "Not connected"
+                    !driveState.connectedEmail.isNullOrBlank() -> driveState.connectedEmail.orEmpty()
+                    else -> "Connected"
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -600,9 +656,14 @@ fun SettingsSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(SurfaceContainerHigh),
+                            .background(
+                                when {
+                                    driveState.connected -> SoftSageText.copy(alpha = 0.16f)
+                                    else -> SurfaceContainerHigh
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (driveState.isBusy) {
@@ -628,7 +689,7 @@ fun SettingsSheet(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = driveState.connectedEmail?.takeIf { it.isNotBlank() } ?: "Not connected",
+                            text = gmailLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = OnSurfaceVariant,
                             maxLines = 1,
@@ -690,74 +751,197 @@ fun SettingsSheet(
                     }
                 }
 
-                UtilityDivider()
-
                 if (!driveState.connected) {
+                    UtilityDivider()
                     SettingsRow(
                         icon = Icons.Filled.CloudUpload,
                         iconTint = SecondaryBlue,
                         title = if (driveState.isBusy) "Connecting…" else "Connect Google Drive",
-                        subtitle = "Back up profiles to your private app folder",
+                        subtitle = "Checks for existing backups first",
                         onClick = {
                             if (!driveState.isBusy) {
                                 localDriveError = null
                                 pendingDriveAction = DriveAction.CONNECT
-                                viewModel.authorizeGoogleDrive(
+                                viewModel.connectDriveAndCheck(
                                     context = context,
-                                    onResolution = ::launchDriveResolution,
-                                    onAuthorized = { token ->
-                                        pendingDriveAction = null
-                                        viewModel.backupToDrive(context, accessToken = token)
-                                    }
+                                    onResolution = ::launchDriveResolution
                                 )
                             }
                         },
                         testTag = "drive_connect_button"
                     )
                 } else {
-                    SettingsRow(
-                        icon = Icons.Filled.CloudUpload,
-                        iconTint = PrimaryPurple,
-                        title = "Back up now",
-                        onClick = {
-                            if (!driveState.isBusy) {
-                                localDriveError = null
-                                pendingDriveAction = DriveAction.BACKUP
-                                viewModel.backupToDrive(context, onResolution = ::launchDriveResolution)
-                            }
-                        },
-                        testTag = "drive_backup_button"
+                    // Quick Back up / Restore pills
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (!driveState.isBusy) {
+                                    localDriveError = null
+                                    pendingDriveAction = DriveAction.BACKUP
+                                    viewModel.backupToDrive(context, onResolution = ::launchDriveResolution)
+                                }
+                            },
+                            enabled = !driveState.isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PrimaryPurple,
+                                contentColor = SurfaceWhite
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("drive_backup_button")
+                        ) {
+                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Back up", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = {
+                                if (!driveState.isBusy) {
+                                    localDriveError = null
+                                    pendingDriveAction = DriveAction.RESTORE
+                                    viewModel.restoreFromDrive(context, onResolution = ::launchDriveResolution)
+                                }
+                            },
+                            enabled = !driveState.isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AmberOwed,
+                                contentColor = PureBlack
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("drive_restore_button")
+                        ) {
+                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Restore", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    UtilityDivider()
+
+                    SettingsSwitchRow(
+                        icon = Icons.Filled.Sync,
+                        title = "Auto-backup",
+                        subtitle = "Sync quietly after changes",
+                        checked = driveState.autoBackup,
+                        onCheckedChange = { viewModel.setDriveAutoBackup(it) },
+                        testTag = "toggle_drive_auto_backup"
                     )
+
+                    if (savedAccounts.isNotEmpty()) {
+                        UtilityDivider()
+                        Text(
+                            text = "PROFILE BACKUPS",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp, fontSize = 10.sp),
+                            color = OnSurfaceVariant.copy(alpha = 0.8f),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp)
+                        )
+                        savedAccounts.forEachIndexed { idx, acct ->
+                            val line = formatProfileBackupLine(acct)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = acct.displayName.ifBlank { "Personal" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = line,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = backupStatusColor(line),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Switch(
+                                    checked = acct.backupEnabled,
+                                    onCheckedChange = { enabled ->
+                                        viewModel.toggleProfileBackup(acct.id, enabled)
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = SurfaceWhite,
+                                        checkedTrackColor = PrimaryPurple,
+                                        checkedBorderColor = PrimaryPurple,
+                                        uncheckedThumbColor = OnSurfaceVariant,
+                                        uncheckedTrackColor = SurfaceContainerHigh,
+                                        uncheckedBorderColor = OutlineVariant
+                                    )
+                                )
+                                if (acct.hasDriveBackup()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .clickable { profileBackupToDelete = acct },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteOutline,
+                                            contentDescription = "Delete backup for ${acct.displayName}",
+                                            tint = OnSurfaceVariant,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (idx < savedAccounts.lastIndex) {
+                                UtilityDivider()
+                            }
+                        }
+                    }
+
                     UtilityDivider()
                     SettingsRow(
-                        icon = Icons.Filled.CloudDownload,
-                        iconTint = AmberOwed,
-                        title = "Restore",
-                        subtitle = "Find profiles saved in Google Drive",
+                        icon = Icons.Filled.FolderOpen,
+                        iconTint = SecondaryBlue,
+                        title = "Manage Drive backups",
+                        subtitle = "View, restore, or delete any saved backup",
                         onClick = {
-                            if (!driveState.isBusy) {
-                                localDriveError = null
-                                pendingDriveAction = DriveAction.RESTORE
-                                viewModel.restoreFromDrive(context, onResolution = ::launchDriveResolution)
-                            }
+                            localDriveError = null
+                            pendingDriveAction = DriveAction.MANAGE_LIST
+                            viewModel.openDriveManageBackups(
+                                context = context,
+                                onResolution = ::launchDriveResolution
+                            )
                         },
-                        testTag = "drive_restore_button"
+                        testTag = "drive_manage_backups_row"
                     )
                     UtilityDivider()
                     SettingsRow(
                         icon = Icons.Filled.SwapHoriz,
                         title = "Switch Gmail",
+                        subtitle = "Old backups stay in the previous Gmail",
                         onClick = {
                             if (!driveState.isBusy) {
                                 localDriveError = null
-                                viewModel.disconnectDrive()
                                 pendingDriveAction = DriveAction.SWITCH_GMAIL
                                 viewModel.authorizeGoogleDrive(
                                     context = context,
                                     onResolution = ::launchDriveResolution,
                                     onAuthorized = { token ->
                                         pendingDriveAction = null
-                                        viewModel.backupToDrive(context, accessToken = token)
+                                        viewModel.connectDriveAndCheck(context, accessToken = token)
                                     }
                                 )
                             }
@@ -1077,9 +1261,11 @@ fun SettingsSheet(
         )
     }
 
-    // 3-Option Profile Delete Warning Dialog
+    // Smart Profile Delete Warning Dialog (only shows Drive options when a backup exists)
     profileToDelete?.let { acct ->
         val entriesText = "${acct.entryCount} ${if (acct.entryCount == 1) "entry" else "entries"}"
+        val hasBackup = acct.hasDriveBackup()
+        val isLastProfile = savedAccounts.size <= 1
         AlertDialog(
             onDismissRequest = { profileToDelete = null },
             containerColor = if (amoled) TrueBlack else SurfaceContainer,
@@ -1088,44 +1274,264 @@ fun SettingsSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "$entriesText stored on this phone${if (acct.lastBackedUpAt > 0L) " and backed up to Google Drive" else " (offline only)"}. Choose where to delete:",
+                        text = "$entriesText stored on this phone${if (hasBackup) " and backed up to Google Drive" else " (offline only)"}." +
+                            if (isLastProfile) " Since this is your only profile, deleting it from the phone will reopen Setup." else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = OnSurfaceVariant
                     )
                     DeleteChoiceRow(
                         title = "Delete from phone",
-                        subtitle = "Removes locally. Google Drive backup stays safe.",
-                        tint = OnSurface,
+                        subtitle = if (hasBackup) "Removes locally. Google Drive backup stays safe." else "Permanently removes this profile and its entries.",
+                        tint = if (hasBackup) OnSurface else ErrorColor,
                         onClick = {
                             viewModel.deleteProfileFromPhone(acct.id)
                             profileToDelete = null
                         }
                     )
-                    DeleteChoiceRow(
-                        title = "Delete backup",
-                        subtitle = "Removes Drive backup and turns backup off. Phone copy stays.",
-                        tint = AmberOwed,
-                        onClick = {
-                            pendingDriveAction = DriveAction.DELETE_BACKUP
-                            pendingDriveProfileId = acct.id
-                            viewModel.deleteProfileBackupOnly(context, acct.id, onResolution = ::launchDriveResolution)
-                            profileToDelete = null
-                        }
-                    )
-                    DeleteChoiceRow(
-                        title = "Delete everywhere",
-                        subtitle = "Deletes both phone copy and Drive backup.",
-                        tint = ErrorColor,
-                        onClick = {
-                            profileToDelete = null
-                            profileToDeleteEverywhereConfirm = acct
-                        }
-                    )
+                    if (hasBackup) {
+                        DeleteChoiceRow(
+                            title = "Delete backup only",
+                            subtitle = "Removes Drive backup and turns backup off. Phone copy stays.",
+                            tint = AmberOwed,
+                            onClick = {
+                                pendingDriveAction = DriveAction.DELETE_BACKUP
+                                pendingDriveProfileId = acct.id
+                                viewModel.deleteProfileBackupOnly(context, acct.id, onResolution = ::launchDriveResolution)
+                                profileToDelete = null
+                            }
+                        )
+                        DeleteChoiceRow(
+                            title = "Delete everywhere",
+                            subtitle = "Deletes both phone copy and Drive backup.",
+                            tint = ErrorColor,
+                            onClick = {
+                                profileToDelete = null
+                                profileToDeleteEverywhereConfirm = acct
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { profileToDelete = null }) {
+                    Text("Cancel", color = OnSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    // Manage Drive Backups Dialog (view, restore, or delete any saved/orphan backup in Google Drive)
+    if (showDriveManageDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.closeDriveManageBackups() },
+            containerColor = if (amoled) TrueBlack else SurfaceContainer,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Drive backups", color = OnSurface, fontWeight = FontWeight.Bold)
+                        driveState.connectedEmail?.takeIf { it.isNotBlank() }?.let { email ->
+                            Text(
+                                text = email,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = !isLoadingRemoteBackups) {
+                                pendingDriveAction = DriveAction.MANAGE_LIST
+                                viewModel.openDriveManageBackups(context, onResolution = ::launchDriveResolution)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh",
+                            tint = OnSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (isLoadingRemoteBackups) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 18.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = PrimaryPurple)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Loading Drive backups…", style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+                        }
+                    } else if (driveRemoteBackups.isEmpty()) {
+                        Text(
+                            text = "No backups stored in Google Drive yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        driveRemoteBackups.forEach { info ->
+                            val entryText = "${info.entryCount} ${if (info.entryCount == 1) "entry" else "entries"}"
+                            val dateText = if (info.modifiedAt > 0L) " · ${formatRelativeTime(info.modifiedAt)}" else ""
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SurfaceContainerHigh.copy(alpha = 0.65f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = info.name.ifBlank { "Personal" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$entryText$dateText",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OnSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(SecondaryBlue.copy(alpha = 0.16f))
+                                        .clickable {
+                                            pendingDriveAction = DriveAction.RESTORE_REMOTE_FILE
+                                            pendingRemoteBackup = info
+                                            viewModel.restoreSingleDriveBackup(
+                                                context = context,
+                                                info = info,
+                                                onResolution = ::launchDriveResolution
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDownload,
+                                        contentDescription = "Restore ${info.name}",
+                                        tint = SecondaryBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(ErrorColor.copy(alpha = 0.14f))
+                                        .clickable { remoteBackupToDelete = info },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete Drive backup ${info.name}",
+                                        tint = ErrorColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.closeDriveManageBackups() }) {
+                    Text("Done", color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    // Confirm deleting a single backup file from Google Drive (from Profile Backups row)
+    profileBackupToDelete?.let { acct ->
+        AlertDialog(
+            onDismissRequest = { profileBackupToDelete = null },
+            containerColor = if (amoled) TrueBlack else SurfaceContainer,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Delete backup for \"${acct.displayName}\"?", color = ErrorColor, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Removes the Google Drive backup (${acct.entryCount} ${if (acct.entryCount == 1) "entry" else "entries"}) and turns backup off for this profile. Your phone copy stays safe.",
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = acct
+                    profileBackupToDelete = null
+                    pendingDriveAction = DriveAction.DELETE_BACKUP
+                    pendingDriveProfileId = target.id
+                    viewModel.deleteProfileBackupOnly(
+                        context = context,
+                        profileId = target.id,
+                        onResolution = ::launchDriveResolution
+                    )
+                }) {
+                    Text("Delete backup", color = ErrorColor, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { profileBackupToDelete = null }) {
+                    Text("Cancel", color = OnSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    // Confirm deleting a single backup file from Google Drive
+    remoteBackupToDelete?.let { info ->
+        AlertDialog(
+            onDismissRequest = { remoteBackupToDelete = null },
+            containerColor = if (amoled) TrueBlack else SurfaceContainer,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Delete Drive backup?", color = ErrorColor, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "\"${info.name}\" (${info.entryCount} ${if (info.entryCount == 1) "entry" else "entries"}) will be removed from Google Drive only. Any copy on this phone stays safe (and its backup toggle will turn off).",
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = info
+                    remoteBackupToDelete = null
+                    pendingDriveAction = DriveAction.DELETE_REMOTE_FILE
+                    pendingRemoteBackup = target
+                    viewModel.deleteSingleDriveBackup(
+                        context = context,
+                        info = target,
+                        onResolution = ::launchDriveResolution
+                    )
+                }) {
+                    Text("Delete backup", color = ErrorColor, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { remoteBackupToDelete = null }) {
                     Text("Cancel", color = OnSurfaceVariant)
                 }
             }

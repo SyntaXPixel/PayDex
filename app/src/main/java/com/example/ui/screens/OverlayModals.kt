@@ -114,6 +114,7 @@ fun ProfileSettingsSheet(
 ) {
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
     val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
+    val savedAccounts by viewModel.savedAccounts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val installedApps = remember(context) { UpiAppsHelper.getInstalledUpiApps(context) }
 
@@ -371,6 +372,60 @@ fun ProfileSettingsSheet(
                                 color = OnSurface,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+                }
+
+                // Quick 1-tap profile switcher when multiple books exist
+                if (savedAccounts.size > 1) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "SWITCH PROFILE",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                            color = OnSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            savedAccounts.forEach { acct ->
+                                val isCurrent = activeAccount?.id == acct.id
+                                Surface(
+                                    onClick = { viewModel.switchProfile(acct.id, closeOverlays = true) },
+                                    shape = CircleShape,
+                                    color = if (isCurrent) PrimaryPurple else SurfaceContainer,
+                                    border = if (isCurrent) null else androidx.compose.foundation.BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.35f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (isCurrent) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = SurfaceWhite,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = acct.displayName.ifBlank { "Personal" },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isCurrent) SurfaceWhite else OnSurface,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

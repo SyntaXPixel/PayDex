@@ -265,6 +265,15 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     private val _showDriveFoundProfilesDialog = MutableStateFlow(false)
     val showDriveFoundProfilesDialog: StateFlow<Boolean> = _showDriveFoundProfilesDialog.asStateFlow()
 
+    private val _driveRemoteBackups = MutableStateFlow<List<DriveBackupProfileInfo>>(emptyList())
+    val driveRemoteBackups: StateFlow<List<DriveBackupProfileInfo>> = _driveRemoteBackups.asStateFlow()
+
+    private val _showDriveManageDialog = MutableStateFlow(false)
+    val showDriveManageDialog: StateFlow<Boolean> = _showDriveManageDialog.asStateFlow()
+
+    private val _isLoadingRemoteBackups = MutableStateFlow(false)
+    val isLoadingRemoteBackups: StateFlow<Boolean> = _isLoadingRemoteBackups.asStateFlow()
+
     private var _appLockPrefs: AppLockPrefs = repository.loadAppLockPrefs()
     private val _appLockState = MutableStateFlow(
         AppLockState(
@@ -793,8 +802,14 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
     }
 
-    fun switchProfile(profileId: String) {
-        if (profileId.isBlank() || profileId == _activeAccount.value?.id) return
+    fun switchProfile(profileId: String, closeOverlays: Boolean = false) {
+        if (profileId.isBlank() || profileId == _activeAccount.value?.id) {
+            if (closeOverlays) {
+                _showSettingsSheet.value = false
+                _showProfileSheet.value = false
+            }
+            return
+        }
         viewModelScope.launch {
             backupJob?.cancel()
             val prevId = _activeAccount.value?.id
@@ -833,6 +848,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
             _selectedTransactionId.value = null
             _selectedContactId.value = null
             _selectedGroupId.value = null
+            if (closeOverlays) {
+                _showSettingsSheet.value = false
+                _showProfileSheet.value = false
+            }
             _screenBackStack.clear()
             _currentScreen.value = ScreenState.HOME
         }
@@ -841,6 +860,26 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun toggleProfileBackup(profileId: String, enabled: Boolean) {
         repository.accountManager.setProfileBackupEnabled(profileId, enabled)
         refreshSavedAccounts()
+        if (enabled && _driveSyncState.value.connected && _driveSyncState.value.autoBackup) {
+            val acc = _savedAccounts.value.find { it.id == profileId }
+            if (acc != null && (acc.lastBackedUpAt == 0L || acc.hasUnsyncedChanges)) {
+                val appCtx = repository.appContext
+                if (appCtx != null) {
+                    val token = cachedDriveToken
+                    if (!token.isNullOrBlank()) {
+                        performDriveUpload(token, profileId, silent = true)
+                    } else {
+                        GoogleDriveBackupHelper.requestAuthorization(appCtx) { outcome ->
+                            if (outcome is DriveAuthOutcome.Authorized) {
+                                cachedDriveToken = outcome.accessToken
+                                fetchAndSaveDriveEmail(outcome.accessToken)
+                                performDriveUpload(outcome.accessToken, profileId, silent = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun deleteProfileFromPhone(profileId: String) {
@@ -872,14 +911,17 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun deleteProfileBackupOnly(
         context: Context,
         profileId: String,
+        accessToken: String? = null,
         onResolution: ((IntentSender) -> Unit)? = null
     ) {
         val runDelete: (String) -> Unit = { token ->
+            cachedDriveToken = token
             _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
             viewModelScope.launch {
                 when (val res = GoogleDriveBackupHelper.deleteProfileBackup(token, profileId)) {
                     is DriveDeleteResult.Success -> {
-                        repository.accountManager.setProfileBackupEnabled(profileId, false)
+                        repository.accountManager.clearProfileBackupMeta(profileId)
+                        _driveRemoteBackups.update { list -> list.filterNot { it.profileId == profileId } }
                         refreshSavedAccounts()
                         _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
                     }
@@ -889,7 +931,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 }
             }
         }
-        val token = cachedDriveToken
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: cachedDriveToken
         if (!token.isNullOrBlank()) {
             runDelete(token)
         } else {
@@ -900,13 +942,16 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     fun deleteProfileEverywhere(
         context: Context,
         profileId: String,
+        accessToken: String? = null,
         onResolution: ((IntentSender) -> Unit)? = null
     ) {
         val runDelete: (String) -> Unit = { token ->
+            cachedDriveToken = token
             _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
             viewModelScope.launch {
                 when (val res = GoogleDriveBackupHelper.deleteProfileBackup(token, profileId)) {
                     is DriveDeleteResult.Success -> {
+                        _driveRemoteBackups.update { list -> list.filterNot { it.profileId == profileId } }
                         _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
                         deleteProfileFromPhone(profileId)
                     }
@@ -916,7 +961,7 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 }
             }
         }
-        val token = cachedDriveToken
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: cachedDriveToken
         if (!token.isNullOrBlank()) {
             runDelete(token)
         } else {
@@ -1137,6 +1182,185 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
                 _driveSyncState.value = updated
                 persistDriveState(updated)
             }
+        }
+    }
+
+    /**
+     * Silently refreshes the connected Gmail address on legacy installs where
+     * `drive_connected == true` but `drive_connected_email` wasn't saved yet.
+     */
+    fun ensureDriveEmailLoaded(context: Context) {
+        if (!_driveSyncState.value.connected || !_driveSyncState.value.connectedEmail.isNullOrBlank()) return
+        val cached = cachedDriveToken
+        if (!cached.isNullOrBlank()) {
+            fetchAndSaveDriveEmail(cached)
+            return
+        }
+        GoogleDriveBackupHelper.requestAuthorization(context) { outcome ->
+            if (outcome is DriveAuthOutcome.Authorized) {
+                cachedDriveToken = outcome.accessToken
+                fetchAndSaveDriveEmail(outcome.accessToken)
+            }
+        }
+    }
+
+    /**
+     * Connects Google Drive (or switches Gmail), checks for existing backups FIRST:
+     * - If backups exist in Drive, shows Found Profiles choice (never overwrites/clobbers blindly).
+     * - If no backups exist yet, uploads the active profile if its backup toggle is enabled.
+     */
+    fun connectDriveAndCheck(
+        context: Context,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runCheck: (String) -> Unit = { token ->
+            cachedDriveToken = token
+            fetchAndSaveDriveEmail(token)
+            _driveSyncState.update { it.copy(connected = true, isBusy = true, lastError = null) }
+            persistDriveState(_driveSyncState.value)
+            viewModelScope.launch(Dispatchers.IO) {
+                when (val listRes = GoogleDriveBackupHelper.listBackupProfiles(token)) {
+                    is DriveListResult.Success -> {
+                        if (listRes.files.isNotEmpty()) {
+                            val infos = listRes.files.map { f ->
+                                DriveBackupProfileInfo(
+                                    profileId = f.profileId,
+                                    name = f.displayName,
+                                    entryCount = f.entryCount,
+                                    modifiedAt = f.modifiedAt,
+                                    fileId = f.fileId,
+                                    appVersion = f.appVersion
+                                )
+                            }
+                            _driveFoundProfiles.value = infos
+                            _driveRemoteBackups.value = infos
+                            _showDriveFoundProfilesDialog.value = true
+                            _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                        } else {
+                            // No existing backup on this Gmail — upload active profile cleanly if enabled
+                            val active = _activeAccount.value
+                            if (active == null || active.backupEnabled) {
+                                performDriveUpload(token, active?.id, silent = false)
+                            } else {
+                                _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                            }
+                        }
+                    }
+                    is DriveListResult.Error -> {
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = listRes.message) }
+                    }
+                }
+            }
+        }
+        if (!accessToken.isNullOrBlank()) {
+            runCheck(accessToken)
+        } else {
+            authorizeGoogleDrive(
+                context = context,
+                onResolution = { sender -> onResolution?.invoke(sender) },
+                onAuthorized = runCheck
+            )
+        }
+    }
+
+    fun openDriveManageBackups(
+        context: Context,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runLoad: (String) -> Unit = { token ->
+            cachedDriveToken = token
+            _showDriveManageDialog.value = true
+            _isLoadingRemoteBackups.value = true
+            _driveSyncState.update { it.copy(lastError = null) }
+            viewModelScope.launch(Dispatchers.IO) {
+                when (val res = GoogleDriveBackupHelper.listBackupProfiles(token)) {
+                    is DriveListResult.Success -> {
+                        val infos = res.files.map { f ->
+                            DriveBackupProfileInfo(
+                                profileId = f.profileId,
+                                name = f.displayName,
+                                entryCount = f.entryCount,
+                                modifiedAt = f.modifiedAt,
+                                fileId = f.fileId,
+                                appVersion = f.appVersion
+                            )
+                        }
+                        _driveRemoteBackups.value = infos
+                        _isLoadingRemoteBackups.value = false
+                    }
+                    is DriveListResult.Error -> {
+                        _isLoadingRemoteBackups.value = false
+                        _driveSyncState.update { it.copy(lastError = res.message) }
+                    }
+                }
+            }
+        }
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            runLoad(token)
+        } else {
+            authorizeGoogleDrive(context, { onResolution?.invoke(it) }, runLoad)
+        }
+    }
+
+    fun closeDriveManageBackups() {
+        _showDriveManageDialog.value = false
+    }
+
+    fun deleteSingleDriveBackup(
+        context: Context,
+        info: DriveBackupProfileInfo,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runDelete: (String) -> Unit = { token ->
+            cachedDriveToken = token
+            _isLoadingRemoteBackups.value = true
+            _driveSyncState.update { it.copy(isBusy = true, lastError = null) }
+            viewModelScope.launch(Dispatchers.IO) {
+                when (val res = GoogleDriveBackupHelper.deleteBackupFile(token, info.fileId, info.profileId)) {
+                    is DriveDeleteResult.Success -> {
+                        _driveRemoteBackups.update { list -> list.filterNot { it.fileId == info.fileId } }
+                        _driveFoundProfiles.update { list -> list.filterNot { it.fileId == info.fileId } }
+                        repository.accountManager.clearProfileBackupMeta(info.profileId)
+                        refreshSavedAccounts()
+                        _isLoadingRemoteBackups.value = false
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = null) }
+                    }
+                    is DriveDeleteResult.Error -> {
+                        _isLoadingRemoteBackups.value = false
+                        _driveSyncState.update { it.copy(isBusy = false, lastError = res.message) }
+                    }
+                }
+            }
+        }
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            runDelete(token)
+        } else {
+            authorizeGoogleDrive(context, { onResolution?.invoke(it) }, runDelete)
+        }
+    }
+
+    fun restoreSingleDriveBackup(
+        context: Context,
+        info: DriveBackupProfileInfo,
+        accessToken: String? = null,
+        onResolution: ((IntentSender) -> Unit)? = null
+    ) {
+        val runRestore: (String) -> Unit = { token ->
+            cachedDriveToken = token
+            _showDriveManageDialog.value = false
+            _driveFoundProfiles.value = listOf(info)
+            performRestoreDriveList(token, replaceLocal = false)
+        }
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: cachedDriveToken
+        if (!token.isNullOrBlank()) {
+            runRestore(token)
+        } else {
+            authorizeGoogleDrive(context, { onResolution?.invoke(it) }, runRestore)
         }
     }
 

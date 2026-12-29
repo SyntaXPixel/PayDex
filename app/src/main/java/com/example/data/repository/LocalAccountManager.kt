@@ -179,11 +179,23 @@ class LocalAccountManager(private val context: Context?) {
             existing.copy(
                 backupEnabled = enabled,
                 lastBackupStatus = when {
-                    !enabled -> "Offline only"
+                    !enabled -> "Backup off"
                     existing.lastBackedUpAt > 0L && !existing.hasUnsyncedChanges -> "Backed up"
                     existing.hasUnsyncedChanges -> "Changes not backed up"
-                    else -> "Offline only"
+                    else -> "Not backed up"
                 }
+            )
+        )
+    }
+
+    fun clearProfileBackupMeta(profileId: String) {
+        val existing = listAccounts().find { it.id == profileId } ?: return
+        upsertAccount(
+            existing.copy(
+                backupEnabled = false,
+                lastBackedUpAt = 0L,
+                hasUnsyncedChanges = false,
+                lastBackupStatus = "Offline only"
             )
         )
     }

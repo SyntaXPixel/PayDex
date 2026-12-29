@@ -384,7 +384,11 @@ object GoogleDriveBackupHelper {
         withContext(Dispatchers.IO) {
             try {
                 var firstErr: String? = null
-                val names = listOf(profileFileName(profileId), prevProfileFileName(profileId))
+                val names = if (profileId == "legacy") {
+                    listOf(BACKUP_FILE_NAME)
+                } else {
+                    listOf(profileFileName(profileId), prevProfileFileName(profileId))
+                }
                 names.forEach { name ->
                     when (val found = findFileByName(accessToken, name)) {
                         is FindResult.Found -> {
@@ -404,6 +408,33 @@ object GoogleDriveBackupHelper {
                 DriveDeleteResult.Error(exc.message?.takeIf { it.isNotBlank() } ?: "Could not delete backup")
             }
         }
+
+    suspend fun deleteBackupFile(
+        accessToken: String,
+        fileId: String,
+        profileId: String
+    ): DriveDeleteResult = withContext(Dispatchers.IO) {
+        try {
+            val primary = if (fileId.isNotBlank()) {
+                deleteFileById(accessToken, fileId)
+            } else {
+                DriveDeleteResult.Success
+            }
+            if (primary is DriveDeleteResult.Error) return@withContext primary
+            // Also clean up matching .prev.json copy when deleting a profile backup
+            if (profileId.isNotBlank() && profileId != "legacy") {
+                val prev = findFileByName(accessToken, prevProfileFileName(profileId))
+                if (prev is FindResult.Found) {
+                    deleteFileById(accessToken, prev.fileId)
+                }
+            }
+            DriveDeleteResult.Success
+        } catch (exc: IOException) {
+            DriveDeleteResult.Error(exc.message?.takeIf { it.isNotBlank() } ?: "No internet connection")
+        } catch (exc: Exception) {
+            DriveDeleteResult.Error(exc.message?.takeIf { it.isNotBlank() } ?: "Could not delete backup")
+        }
+    }
 
     private fun deleteFileById(accessToken: String, fileId: String): DriveDeleteResult {
         val request = Request.Builder()
