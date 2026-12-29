@@ -633,7 +633,6 @@ fun SettingsSheet(
                     icon = Icons.Filled.Add,
                     iconTint = PrimaryPurple,
                     title = "New profile",
-                    subtitle = "Create a separate book on this phone",
                     onClick = { showNewProfileDialog = true },
                     testTag = "settings_new_profile_row"
                 )
@@ -757,7 +756,6 @@ fun SettingsSheet(
                         icon = Icons.Filled.CloudUpload,
                         iconTint = SecondaryBlue,
                         title = if (driveState.isBusy) "Connecting…" else "Connect Google Drive",
-                        subtitle = "Checks for existing backups first",
                         onClick = {
                             if (!driveState.isBusy) {
                                 localDriveError = null
@@ -833,7 +831,6 @@ fun SettingsSheet(
                     SettingsSwitchRow(
                         icon = Icons.Filled.Sync,
                         title = "Auto-backup",
-                        subtitle = "Sync quietly after changes",
                         checked = driveState.autoBackup,
                         onCheckedChange = { viewModel.setDriveAutoBackup(it) },
                         testTag = "toggle_drive_auto_backup"
@@ -916,7 +913,6 @@ fun SettingsSheet(
                         icon = Icons.Filled.FolderOpen,
                         iconTint = SecondaryBlue,
                         title = "Manage Drive backups",
-                        subtitle = "View, restore, or delete any saved backup",
                         onClick = {
                             localDriveError = null
                             pendingDriveAction = DriveAction.MANAGE_LIST
@@ -931,7 +927,6 @@ fun SettingsSheet(
                     SettingsRow(
                         icon = Icons.Filled.SwapHoriz,
                         title = "Switch Gmail",
-                        subtitle = "Old backups stay in the previous Gmail",
                         onClick = {
                             if (!driveState.isBusy) {
                                 localDriveError = null
@@ -951,7 +946,6 @@ fun SettingsSheet(
                     SettingsRow(
                         icon = Icons.Filled.LinkOff,
                         title = "Disconnect",
-                        subtitle = "Pauses backups. Nothing is deleted.",
                         onClick = {
                             if (!driveState.isBusy) {
                                 localDriveError = null
@@ -968,7 +962,6 @@ fun SettingsSheet(
                     icon = Icons.Filled.Lock,
                     iconTint = if (appLockState.hasPin) PrimaryPurple else OnSurfaceVariant,
                     title = "PIN lock",
-                    subtitle = if (appLockState.hasPin) "4-digit PIN enabled" else "Off",
                     onClick = { showPinDialog = true },
                     trailing = {
                         Text(
@@ -984,11 +977,6 @@ fun SettingsSheet(
                 SettingsSwitchRow(
                     icon = Icons.Filled.Fingerprint,
                     title = "Fingerprint",
-                    subtitle = when {
-                        !canBiometric -> "Not available on this device"
-                        !appLockState.hasPin -> "Requires PIN lock first"
-                        else -> "Unlock quickly with biometrics"
-                    },
                     checked = appLockState.biometricEnabled,
                     enabled = canBiometric && appLockState.hasPin,
                     onCheckedChange = { viewModel.setBiometricLockEnabled(it) },
@@ -1037,11 +1025,6 @@ fun SettingsSheet(
                             color = OnSurface,
                             fontWeight = FontWeight.Medium
                         )
-                        Text(
-                            text = "${installedApps.size} installed",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OnSurfaceVariant
-                        )
                     }
                     Text(
                         text = profile.defaultApp.ifBlank { "Cash" },
@@ -1077,7 +1060,6 @@ fun SettingsSheet(
                         SettingsSwitchRow(
                             icon = Icons.Filled.BorderOuter,
                             title = "Outline mode",
-                            subtitle = "Minimal borders on black",
                             checked = settings.outlineMode,
                             onCheckedChange = { viewModel.updateOutlineMode(it) },
                             testTag = "toggle_outline_mode"
@@ -1112,7 +1094,6 @@ fun SettingsSheet(
                         icon = entry.icon,
                         iconTint = if (entry.granted) SoftSageText else AmberOwed,
                         title = entry.label,
-                        subtitle = if (isPermDenied) "Blocked by Android — tap for App Settings" else null,
                         onClick = if (!entry.granted) ({ requestOrOpenPerm(entry) }) else null,
                         trailing = {
                             Text(
@@ -1155,7 +1136,6 @@ fun SettingsSheet(
                     icon = Icons.Filled.AutoAwesome,
                     iconTint = AmberOwed,
                     title = "Demo data",
-                    subtitle = "Load sample contacts, groups & entries",
                     onClick = { viewModel.seedTestData() },
                     testTag = "settings_demo_data_button"
                 )

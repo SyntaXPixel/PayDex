@@ -1,10 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -21,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -39,24 +42,40 @@ fun ThemedProfileAvatar(
     testTag: String = "themed_profile_avatar"
 ) {
     val outlineOnly = LocalOutlineMode.current
-    val hasPhoto = !avatarUrl.isNullOrBlank()
+    val preset = remember(avatarUrl) { AvatarPresets.parse(avatarUrl) }
+    val hasPhoto = !avatarUrl.isNullOrBlank() && preset == null
     var loadFailed by remember(avatarUrl) { mutableStateOf(false) }
+
+    val resolvedBg = when {
+        preset != null -> preset.bgColor
+        outlineOnly -> TrueBlack
+        else -> themeColor
+    }
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (outlineOnly) TrueBlack else themeColor)
+            .background(resolvedBg)
             .border(
                 width = if (outlineOnly) 1.dp else 1.5.dp,
-                color = if (outlineOnly) themeColor.copy(alpha = 0.85f) else SurfaceWhite.copy(alpha = 0.28f),
+                color = if (outlineOnly) (preset?.bgColor ?: themeColor).copy(alpha = 0.85f) else SurfaceWhite.copy(alpha = 0.28f),
                 shape = CircleShape
             )
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        if (hasPhoto && !loadFailed) {
+        if (preset != null) {
+            Image(
+                painter = painterResource(id = preset.preset.resId),
+                contentDescription = "Profile avatar",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = size * 0.06f)
+            )
+        } else if (hasPhoto && !loadFailed) {
             AsyncImage(
                 model = avatarUrl,
                 contentDescription = "Profile photo",

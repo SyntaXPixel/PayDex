@@ -2033,6 +2033,26 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         scheduleOfflineBackup()
     }
 
+    fun setUserPresetAvatar(presetSpec: String) {
+        val previousUrl = _userProfile.value.avatarUrl
+        val updated = _userProfile.value.copy(avatarUrl = presetSpec)
+        _userProfile.value = updated
+        repository.saveUserProfile(updated)
+        scheduleOfflineBackup()
+        scheduleDriveAutoBackup()
+        // Clean up any prior local photo file so storage stays tidy
+        if (!previousUrl.isNullOrBlank() && !previousUrl.startsWith("preset:")) {
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val prevPath = Uri.parse(previousUrl).path
+                    if (prevPath != null && prevPath.contains("/avatars/")) {
+                        File(prevPath).delete()
+                    }
+                } catch (_: Exception) { }
+            }
+        }
+    }
+
     fun updateUserAvatar(context: Context, sourceUriString: String) {
         val appCtx = context.applicationContext
         val rawId = _activeAccount.value?.id?.takeIf { it.isNotBlank() } ?: "default"

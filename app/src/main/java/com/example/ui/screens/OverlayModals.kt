@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.PhotoSourceSheet
+import com.example.ui.components.AvatarPickerSheet
 import com.example.ui.components.ThemedProfileAvatar
 import com.example.ui.components.createReceiptPhotoUri
 import coil.compose.AsyncImage
@@ -512,7 +513,7 @@ fun ProfileSettingsSheet(
                             ) {
                                 Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = OnSurface, modifier = Modifier.size(14.dp))
                                 Text(
-                                    text = if (profile.avatarUrl.isNullOrBlank()) "Add photo" else "Change photo",
+                                    text = if (profile.avatarUrl.isNullOrBlank()) "Choose avatar" else "Change avatar",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = OnSurface,
                                     fontWeight = FontWeight.SemiBold
@@ -764,8 +765,9 @@ fun ProfileSettingsSheet(
     }
 
     if (showPhotoSourceSheet) {
-        PhotoSourceSheet(
-            onDismiss = { showPhotoSourceSheet = false },
+        AvatarPickerSheet(
+            currentAvatarUrl = profile.avatarUrl,
+            onSelectPreset = { presetSpec -> viewModel.setUserPresetAvatar(presetSpec) },
             onPickCamera = {
                 val granted = ContextCompat.checkSelfPermission(
                     context,
@@ -774,9 +776,11 @@ fun ProfileSettingsSheet(
                 if (granted) launchCameraForAvatar()
                 else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             },
-            onPickPhotos = {
+            onPickGallery = {
                 galleryLauncher.launch("image/*")
-            }
+            },
+            onRemove = { viewModel.removeUserAvatar() },
+            onDismiss = { showPhotoSourceSheet = false }
         )
     }
 }
