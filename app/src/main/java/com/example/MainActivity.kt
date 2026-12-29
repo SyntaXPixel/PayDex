@@ -26,6 +26,7 @@ import androidx.compose.foundation.border
 import com.example.ui.components.FloatingAddButton
 import com.example.ui.components.FloatingNavPill
 import com.example.ui.components.FloatingScanQrButton
+import com.example.ui.components.FloatingWalletButton
 import com.example.ui.components.NavDestination
 import com.example.ui.components.PayDexMotion
 import androidx.compose.foundation.background
@@ -80,6 +81,7 @@ import com.example.ui.screens.SettingsSheet
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SplitBreakdownScreen
 import com.example.ui.screens.SplitPaymentScreen
+import com.example.ui.screens.WalletSheet
 import com.example.ui.screens.SplitSelectModal
 import com.example.ui.screens.SwitchPayeeSheet
 import com.example.ui.theme.MyApplicationTheme
@@ -138,6 +140,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     val showAddIndividualSheet by viewModel.showAddIndividualSheet.collectAsStateWithLifecycle()
     val showCreateGroupSheet by viewModel.showCreateGroupSheet.collectAsStateWithLifecycle()
     val showProfileSheet by viewModel.showProfileSheet.collectAsStateWithLifecycle()
+    val showWalletSheet by viewModel.showWalletSheet.collectAsStateWithLifecycle()
     val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
     val showSetupOverride by viewModel.showSetupOverride.collectAsStateWithLifecycle()
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
@@ -172,7 +175,7 @@ fun PayDexApp(viewModel: PayDexViewModel) {
     }
 
     // Predictive back / custom navigation backstack handler
-    BackHandler(enabled = !showSetup && !showAppLock && (currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal)) {
+    BackHandler(enabled = !showSetup && !showAppLock && (currentScreen != ScreenState.HOME || showSplitSelectModal || showPaymentSuccess || showAddIndividualSheet || showCreateGroupSheet || showProfileSheet || showWalletSheet || showSettingsSheet || showNotificationsSheet || showSwitchPayeeSheet || showReceiptViewerModal)) {
         viewModel.navigateBack()
     }
 
@@ -313,23 +316,29 @@ fun PayDexApp(viewModel: PayDexViewModel) {
                                 else -> NavDestination.HOME
                             }
                             Box(modifier = Modifier.fillMaxSize()) {
-                                FloatingAddButton(
-                                    onClick = {
-                                        when (currentScreen) {
-                                            ScreenState.PEOPLE -> viewModel.openAddIndividualSheet(null)
-                                            ScreenState.GROUPS -> viewModel.openCreateGroupSheet()
-                                            else -> viewModel.openRecordCashScreen()
-                                        }
-                                    },
-                                    hazeState = hazeState,
-                                    testTag = when (currentScreen) {
-                                        ScreenState.PEOPLE -> "add_individual_fab"
-                                        ScreenState.GROUPS -> "create_group_fab"
-                                        ScreenState.JOURNAL -> "record_cash_fab"
-                                        else -> "floating_add_fab"
-                                    },
-                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
-                                )
+                                if (currentScreen == ScreenState.HOME) {
+                                    FloatingWalletButton(
+                                        onClick = { viewModel.openWalletSheet() },
+                                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+                                    )
+                                } else {
+                                    FloatingAddButton(
+                                        onClick = {
+                                            when (currentScreen) {
+                                                ScreenState.PEOPLE -> viewModel.openAddIndividualSheet(null)
+                                                ScreenState.GROUPS -> viewModel.openCreateGroupSheet()
+                                                else -> viewModel.openRecordCashScreen()
+                                            }
+                                        },
+                                        testTag = when (currentScreen) {
+                                            ScreenState.PEOPLE -> "add_individual_fab"
+                                            ScreenState.GROUPS -> "create_group_fab"
+                                            ScreenState.JOURNAL -> "record_cash_fab"
+                                            else -> "floating_add_fab"
+                                        },
+                                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+                                    )
+                                }
                                 FloatingScanQrButton(
                                     onClick = { viewModel.navigateTo(ScreenState.SCANNER) },
                                     hazeState = hazeState,
@@ -377,6 +386,13 @@ fun PayDexApp(viewModel: PayDexViewModel) {
 
             if (showProfileSheet) {
                 ProfileSettingsSheet(viewModel = viewModel)
+            }
+
+            if (showWalletSheet) {
+                WalletSheet(
+                    viewModel = viewModel,
+                    onDismiss = { viewModel.closeWalletSheet() }
+                )
             }
 
             if (showSettingsSheet) {

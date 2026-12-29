@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
@@ -66,14 +67,16 @@ enum class NavDestination(val index: Int) {
 }
 
 /**
- * Pure borderless frosted glass backdrop modifier (Nothing OS / Glassmorphism style).
- * Controlled live by [LocalGlassStrength] (0f = clearest subtle blur, 1f = deep frost).
+ * Pure borderless frosted glass backdrop blur (controlled live by [LocalGlassStrength]).
  */
 private fun Modifier.nothingFrostedGlass(
     hazeState: HazeState?,
     glassStrength: Float,
     outlineOnly: Boolean,
-    outlineColor: Color
+    outlineColor: Color,
+    tintBase: Color = Color(0xFF18181E),
+    minAlpha: Float = 0.10f,
+    maxAlpha: Float = 0.60f
 ): Modifier {
     if (outlineOnly) {
         return this
@@ -82,8 +85,8 @@ private fun Modifier.nothingFrostedGlass(
     }
     val s = glassStrength.coerceIn(0f, 1f)
     val blurDp = (6f + s * 30f).dp
-    val tintAlpha = 0.10f + s * 0.50f
-    val glassTint = Color(0xFF18181E).copy(alpha = tintAlpha)
+    val tintAlpha = minAlpha + s * (maxAlpha - minAlpha)
+    val glassTint = tintBase.copy(alpha = tintAlpha)
 
     return if (hazeState != null) {
         this.hazeEffect(state = hazeState) {
@@ -93,6 +96,22 @@ private fun Modifier.nothingFrostedGlass(
         }
     } else {
         this.background(glassTint)
+    }
+}
+
+/**
+ * Pure translucent button fill (NO backdrop blur — light floating feel above changing UI).
+ */
+private fun Modifier.translucentButtonSurface(
+    outlineOnly: Boolean,
+    outlineColor: Color
+): Modifier {
+    return if (outlineOnly) {
+        this
+            .background(TrueBlack.copy(alpha = 0.86f))
+            .border(1.dp, outlineColor.copy(alpha = 0.85f), CircleShape)
+    } else {
+        this.background(Color(0xFF282832).copy(alpha = 0.56f))
     }
 }
 
@@ -144,7 +163,6 @@ fun FloatingNavPill(
                 label = "nav_indicator_offset"
             )
 
-            // Smooth gliding indicator inside the borderless frosted capsule
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -182,18 +200,64 @@ fun FloatingNavPill(
 }
 
 /**
- * Borderless frosted-glass floating Add button — shared identically across root tabs.
+ * Translucent floating Wallet button shown on Home (replaces Add on Home).
+ * Uses clean translucency (no heavy blur) so it feels light right above the UI.
+ */
+@Composable
+fun FloatingWalletButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val outlineOnly = LocalOutlineMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = 90.dp, start = 22.dp),
+        contentAlignment = Alignment.BottomStart
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = Color.Transparent,
+            border = null,
+            shadowElevation = 0.dp,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .size(58.dp)
+                .m3PressScale(interactionSource, scaleDown = 0.92f)
+                .clip(CircleShape)
+                .translucentButtonSurface(
+                    outlineOnly = outlineOnly,
+                    outlineColor = PrimaryPurple
+                )
+                .testTag("floating_wallet_fab")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.AccountBalanceWallet,
+                    contentDescription = "Wallet",
+                    tint = SurfaceWhite,
+                    modifier = Modifier.size(25.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean translucent floating Add button — shared identically across Journal, People, and Groups.
+ * Uses pure translucency (no heavy blur) so it floats smoothly above changing UI.
  */
 @Composable
 fun FloatingAddButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
     label: String = "Add",
     testTag: String = "floating_add_fab"
 ) {
     val outlineOnly = LocalOutlineMode.current
-    val glassStrength = LocalGlassStrength.current
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -213,9 +277,7 @@ fun FloatingAddButton(
                 .height(58.dp)
                 .m3PressScale(interactionSource, scaleDown = 0.92f)
                 .clip(CircleShape)
-                .nothingFrostedGlass(
-                    hazeState = hazeState,
-                    glassStrength = glassStrength,
+                .translucentButtonSurface(
                     outlineOnly = outlineOnly,
                     outlineColor = PrimaryPurple
                 )
@@ -244,7 +306,7 @@ fun FloatingAddButton(
 }
 
 /**
- * Borderless frosted-glass floating Scan QR button matching the nav pill & Add button.
+ * Purple-tinted borderless glass-blur floating Scan UPI button.
  */
 @Composable
 fun FloatingScanQrButton(
@@ -277,7 +339,10 @@ fun FloatingScanQrButton(
                     hazeState = hazeState,
                     glassStrength = glassStrength,
                     outlineOnly = outlineOnly,
-                    outlineColor = BrandYellow
+                    outlineColor = BrandYellow,
+                    tintBase = PrimaryPurple,
+                    minAlpha = 0.28f,
+                    maxAlpha = 0.66f
                 )
                 .testTag("floating_scan_qr_fab")
         ) {

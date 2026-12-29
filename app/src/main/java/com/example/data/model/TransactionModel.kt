@@ -110,6 +110,20 @@ data class UserProfile(
     val avatarUrl: String? = null
 )
 
+enum class QrModuleStyle(val label: String) {
+    CLASSIC("Classic"),
+    DOT("Dot"),
+    LEAF("Leaf"),
+    RIBBON("Ribbon"),
+    PRISM("Prism")
+}
+
+enum class QrColorMode(val label: String) {
+    SOLID("Solid"),
+    LINEAR("Linear"),
+    RADIAL("Radial")
+}
+
 data class SavedQrItem(
     val id: String,
     val appName: String,
@@ -117,7 +131,14 @@ data class SavedQrItem(
     val upiId: String,
     val label: String = "",
     val rawPayload: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val qrStyle: String = QrModuleStyle.CLASSIC.name,
+    val qrColorMode: String = QrColorMode.LINEAR.name,
+    val qrPrimaryColor: Int? = null,
+    val qrSecondaryColor: Int? = null,
+    val qrRotationDeg: Float = 45f,
+    val qrLinePosition: Float = 0.5f,
+    val qrCircleRadius: Float = 0.85f
 )
 
 data class AppSettings(

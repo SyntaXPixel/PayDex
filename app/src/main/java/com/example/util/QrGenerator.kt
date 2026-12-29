@@ -5,13 +5,18 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
+import com.example.data.model.QrColorMode
+import com.example.data.model.QrModuleStyle
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -20,16 +25,30 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.EnumMap
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class DetectedUpiApp(
     val appName: String,
     val appPackage: String?
 )
 
+data class QrRenderOptions(
+    val style: QrModuleStyle = QrModuleStyle.CLASSIC,
+    val colorMode: QrColorMode = QrColorMode.LINEAR,
+    val primaryColor: Int? = null,      // null = auto extracted from app logo
+    val secondaryColor: Int? = null,    // null = auto harmonious shade from primary
+    val rotationDeg: Float = 45f,       // 0..360° (Linear gradient)
+    val linePosition: Float = 0.5f,     // 0..1 (Linear gradient transition shift)
+    val circleRadius: Float = 0.85f     // 0.25..1.4 (Radial gradient radius scale)
+)
+
 /**
  * Offline branded UPI QR generator powered by ZXing core (ErrorCorrectionLevel.H).
- * Draws crisp rounded modules + finder eyes + centered real app launcher icon,
- * safely preserves signed bank QR payloads verbatim, and shares via FileProvider.
+ * Supports Classic, Dot, Leaf, Ribbon, and Prism styles, Solid / Linear / Radial gradients
+ * with Rotation, Line Position, and Circle Radius controls, auto app-logo accent extraction,
+ * and borderless center app icons.
  */
 object QrGenerator {
 
@@ -148,14 +167,95 @@ object QrGenerator {
         }
     }
 
+    /**
+     * Extracts the dominant vibrant accent color from a UPI app launcher icon.
+     */
+    fun extractLogoAccentColor(appIcon: ImageBitmap?): Int {
+        val fallback = Color.parseColor("#7B5CF5")
+        if (appIcon == null) return fallback
+        return try {
+            val src = appIcon.asAndroidBitmap()
+            if (src.isRecycled) return fallback
+            val scaled = Bitmap.createScaledBitmap(src, 24, 24, true)
+            val hsv = FloatArray(3)
+            var bestScore = -1f
+            var bestColor = fallback
+            val buckets = HashMap<Int, Float>()
+            val bucketRgb = HashMap<Int, IntArray>()
+
+            for (y in 0 until scaled.height) {
+                for (x in 0 until scaled.width) {
+                    val px = scaled.getPixel(x, y)
+                    if (Color.alpha(px) < 160) continue
+                    Color.colorToHSV(px, hsv)
+                    val sat = hsv[1]
+                    val valB = hsv[2]
+                    // Ignore pure white/near-white and deep black backgrounds
+                    if (sat < 0.22f || valB < 0.16f || (sat < 0.15f && valB > 0.85f)) continue
+                    val hueBucket = (hsv[0] / 24f).toInt().coerceIn(0, 14)
+                    val weight = sat * (0.4f + valB * 0.6f)
+                    val newSum = (buckets[hueBucket] ?: 0f) + weight
+                    buckets[hueBucket] = newSum
+                    val acc = bucketRgb.getOrPut(hueBucket) { intArrayOf(0, 0, 0, 0) }
+                    acc[0] += Color.red(px)
+                    acc[1] += Color.green(px)
+                    acc[2] += Color.blue(px)
+                    acc[3] += 1
+                    if (newSum > bestScore) {
+                        bestScore = newSum
+                        val cnt = acc[3].coerceAtLeast(1)
+                        bestColor = Color.rgb(acc[0] / cnt, acc[1] / cnt, acc[2] / cnt)
+                    }
+                }
+            }
+            if (scaled != src) scaled.recycle()
+            if (bestScore <= 0f) fallback else ensureReadableAccent(bestColor)
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    /**
+     * Derives a harmonious companion shade for gradients so every QR pops nicely on white.
+     */
+    fun deriveSecondaryGradientColor(primary: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(primary, hsv)
+        hsv[0] = (hsv[0] + 34f) % 360f
+        hsv[1] = (hsv[1] * 1.08f).coerceIn(0.32f, 0.96f)
+        hsv[2] = (hsv[2] * 0.62f).coerceIn(0.14f, 0.56f)
+        return Color.HSVToColor(hsv)
+    }
+
+    /**
+     * Legacy helper delegating to [generateStyledQr] so existing callers stay compatible.
+     */
     fun generateBrandedQr(
         context: Context,
         payload: String,
         appIcon: ImageBitmap? = null,
         accentColor: Int = Color.parseColor("#111114"),
         sizePx: Int = 900
+    ): Bitmap = generateStyledQr(
+        context = context,
+        payload = payload,
+        appIcon = appIcon,
+        options = QrRenderOptions(
+            style = QrModuleStyle.CLASSIC,
+            colorMode = QrColorMode.LINEAR,
+            primaryColor = accentColor.takeIf { it != Color.parseColor("#111114") }
+        ),
+        sizePx = sizePx
+    )
+
+    fun generateStyledQr(
+        context: Context,
+        payload: String,
+        appIcon: ImageBitmap? = null,
+        options: QrRenderOptions = QrRenderOptions(),
+        sizePx: Int = 900
     ): Bitmap {
-        val safeSize = sizePx.coerceAtLeast(320)
+        val safeSize = sizePx.coerceAtLeast(360)
         val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
@@ -171,88 +271,150 @@ object QrGenerator {
         val modules = matrix.width
         if (modules <= 0) return bitmap
 
-        // Proper white quiet zone (at least 3 modules on each side)
-        val quietModules = 3.2f
+        // Clean crisp white quiet zone around the QR
+        val quietModules = 2.6f
         val totalSpan = modules + quietModules * 2f
         val moduleSize = safeSize.toFloat() / totalSpan
         val origin = quietModules * moduleSize
 
-        // Keep dark high-contrast ink so every camera scanner decodes instantly
-        val moduleInk = ensureDarkContrast(accentColor)
-        val modulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = moduleInk
+        val primaryInk = ensureReadableAccent(options.primaryColor ?: extractLogoAccentColor(appIcon))
+        val secondaryInk = ensureReadableAccent(options.secondaryColor ?: deriveSecondaryGradientColor(primaryInk))
+
+        val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
+            shader = buildGradientShader(
+                size = safeSize.toFloat(),
+                mode = options.colorMode,
+                primary = primaryInk,
+                secondary = secondaryInk,
+                rotationDeg = options.rotationDeg,
+                linePosition = options.linePosition,
+                circleRadius = options.circleRadius
+            )
+            if (options.colorMode == QrColorMode.SOLID) {
+                color = primaryInk
+            }
         }
 
-        // Reserve center rounded badge (~19% width) safely within Level H recovery
+        // Tight footprint behind the centered app logo (~18.5% width) — NO border or white halo box
         val centerIdx = modules / 2f
-        val badgeRadiusModules = if (appIcon != null) (modules * 0.115f).coerceIn(2.6f, 6.2f) else 0f
-        val badgeHalf = badgeRadiusModules + 0.55f
+        val iconSpanModules = if (appIcon != null) (modules * 0.195f).coerceIn(4.8f, 9.5f) else 0f
+        val clearHalf = iconSpanModules / 2f + 0.35f
 
-        val dotGap = moduleSize * 0.08f
-        val dotRadius = moduleSize * 0.34f
         val rect = RectF()
+        val diamondPath = Path()
+        val leafPath = Path()
 
         for (y in 0 until modules) {
             for (x in 0 until modules) {
                 if (!matrix.get(x, y)) continue
-                // Draw the 3 finder eyes cleanly as crisp rounded frames below
                 if (isInFinderPattern(x, y, modules)) continue
-                // Skip modules strictly underneath center app logo badge
                 if (appIcon != null &&
-                    kotlin.math.abs((x + 0.5f) - centerIdx) < badgeHalf &&
-                    kotlin.math.abs((y + 0.5f) - centerIdx) < badgeHalf
+                    abs((x + 0.5f) - centerIdx) < clearHalf &&
+                    abs((y + 0.5f) - centerIdx) < clearHalf
                 ) {
                     continue
                 }
-                val left = origin + x * moduleSize + dotGap
-                val top = origin + y * moduleSize + dotGap
-                val right = origin + (x + 1) * moduleSize - dotGap
-                val bottom = origin + (y + 1) * moduleSize - dotGap
-                rect.set(left, top, right, bottom)
-                canvas.drawRoundRect(rect, dotRadius, dotRadius, modulePaint)
+
+                val cx = origin + (x + 0.5f) * moduleSize
+                val cy = origin + (y + 0.5f) * moduleSize
+                val left = origin + x * moduleSize
+                val top = origin + y * moduleSize
+                val right = left + moduleSize
+                val bottom = top + moduleSize
+
+                when (options.style) {
+                    QrModuleStyle.CLASSIC -> {
+                        val gap = moduleSize * 0.04f
+                        rect.set(left + gap, top + gap, right - gap, bottom - gap)
+                        canvas.drawRect(rect, inkPaint)
+                    }
+                    QrModuleStyle.DOT -> {
+                        canvas.drawCircle(cx, cy, moduleSize * 0.44f, inkPaint)
+                    }
+                    QrModuleStyle.LEAF -> {
+                        val gap = moduleSize * 0.05f
+                        val l = left + gap
+                        val t = top + gap
+                        val r = right - gap
+                        val b = bottom - gap
+                        val rr = moduleSize * 0.44f
+                        leafPath.reset()
+                        leafPath.addRoundRect(
+                            RectF(l, t, r, b),
+                            floatArrayOf(rr, rr, 0f, 0f, rr, rr, 0f, 0f),
+                            Path.Direction.CW
+                        )
+                        canvas.drawPath(leafPath, inkPaint)
+                    }
+                    QrModuleStyle.RIBBON -> {
+                        val gap = moduleSize * 0.09f
+                        val connectLeft = x > 0 && matrix.get(x - 1, y) && !isExcluded(x - 1, y, modules, centerIdx, clearHalf, appIcon != null)
+                        val connectRight = x + 1 < modules && matrix.get(x + 1, y) && !isExcluded(x + 1, y, modules, centerIdx, clearHalf, appIcon != null)
+                        val connectUp = y > 0 && matrix.get(x, y - 1) && !isExcluded(x, y - 1, modules, centerIdx, clearHalf, appIcon != null)
+                        val connectDown = y + 1 < modules && matrix.get(x, y + 1) && !isExcluded(x, y + 1, modules, centerIdx, clearHalf, appIcon != null)
+
+                        val rad = moduleSize * 0.42f
+                        rect.set(
+                            if (connectLeft) left - 0.5f else left + gap,
+                            top + gap,
+                            if (connectRight) right + 0.5f else right - gap,
+                            bottom - gap
+                        )
+                        canvas.drawRoundRect(
+                            rect,
+                            if (connectLeft || connectRight) rad * 0.45f else rad,
+                            rad,
+                            inkPaint
+                        )
+                        if (connectUp || connectDown) {
+                            rect.set(
+                                left + gap,
+                                if (connectUp) top - 0.5f else top + gap,
+                                right - gap,
+                                if (connectDown) bottom + 0.5f else bottom - gap
+                            )
+                            canvas.drawRoundRect(
+                                rect,
+                                rad,
+                                if (connectUp || connectDown) rad * 0.45f else rad,
+                                inkPaint
+                            )
+                        }
+                    }
+                    QrModuleStyle.PRISM -> {
+                        val half = moduleSize * 0.49f
+                        diamondPath.reset()
+                        diamondPath.moveTo(cx, cy - half)
+                        diamondPath.lineTo(cx + half, cy)
+                        diamondPath.lineTo(cx, cy + half)
+                        diamondPath.lineTo(cx - half, cy)
+                        diamondPath.close()
+                        canvas.drawPath(diamondPath, inkPaint)
+                    }
+                }
             }
         }
 
-        // Draw 3 crisp rounded finder eyes
-        drawFinderEye(canvas, origin, origin, moduleSize, moduleInk, moduleInk)
-        drawFinderEye(canvas, origin + (modules - 7) * moduleSize, origin, moduleSize, moduleInk, moduleInk)
-        drawFinderEye(canvas, origin, origin + (modules - 7) * moduleSize, moduleSize, moduleInk, moduleInk)
+        // Draw 3 cohesive finder eyes matching the chosen module style (and inheriting the gradient shader!)
+        drawFinderEye(canvas, origin, origin, moduleSize, inkPaint, options.style)
+        drawFinderEye(canvas, origin + (modules - 7) * moduleSize, origin, moduleSize, inkPaint, options.style)
+        drawFinderEye(canvas, origin, origin + (modules - 7) * moduleSize, moduleSize, inkPaint, options.style)
 
-        // Stamp centered real app launcher icon inside white rounded badge
+        // Stamp real app launcher icon straight in the center with NO border, NO stroke, NO halo box
         if (appIcon != null) {
-            val badgePx = badgeRadiusModules * 2f * moduleSize
+            val iconPx = iconSpanModules * moduleSize
             val cx = safeSize / 2f
             val cy = safeSize / 2f
-            val badgeRect = RectF(
-                cx - badgePx / 2f,
-                cy - badgePx / 2f,
-                cx + badgePx / 2f,
-                cy + badgePx / 2f
-            )
-            val corner = badgePx * 0.28f
-
-            val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                style = Paint.Style.FILL
-            }
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#E6E6EB")
-                style = Paint.Style.STROKE
-                strokeWidth = (moduleSize * 0.45f).coerceAtLeast(3f)
-            }
-            canvas.drawRoundRect(badgeRect, corner, corner, whitePaint)
-            canvas.drawRoundRect(badgeRect, corner, corner, borderPaint)
-
-            val pad = badgePx * 0.14f
             val iconRect = RectF(
-                badgeRect.left + pad,
-                badgeRect.top + pad,
-                badgeRect.right - pad,
-                badgeRect.bottom - pad
+                cx - iconPx / 2f,
+                cy - iconPx / 2f,
+                cx + iconPx / 2f,
+                cy + iconPx / 2f
             )
+            val clipCorner = iconPx * 0.24f
             val clipPath = Path().apply {
-                addRoundRect(iconRect, corner * 0.72f, corner * 0.72f, Path.Direction.CW)
+                addRoundRect(iconRect, clipCorner, clipCorner, Path.Direction.CW)
             }
             try {
                 val srcBitmap = appIcon.asAndroidBitmap()
@@ -265,12 +427,69 @@ object QrGenerator {
                     canvas.restore()
                 }
             } catch (_: Exception) {
-                // Keep clean QR if bitmap cannot be copied
+                // Keep clean QR if icon bitmap fails
             }
         }
 
-        // Subtle outer mark for clean card rendering (no clutter)
         return bitmap
+    }
+
+    private fun buildGradientShader(
+        size: Float,
+        mode: QrColorMode,
+        primary: Int,
+        secondary: Int,
+        rotationDeg: Float,
+        linePosition: Float,
+        circleRadius: Float
+    ): Shader? {
+        return when (mode) {
+            QrColorMode.SOLID -> null
+            QrColorMode.LINEAR -> {
+                val rad = Math.toRadians(rotationDeg.toDouble())
+                val dx = cos(rad).toFloat()
+                val dy = sin(rad).toFloat()
+                val half = size * 0.58f
+                val cx = size / 2f
+                val cy = size / 2f
+                val mid = linePosition.coerceIn(0.08f, 0.92f)
+                LinearGradient(
+                    cx - dx * half,
+                    cy - dy * half,
+                    cx + dx * half,
+                    cy + dy * half,
+                    intArrayOf(primary, primary, secondary, secondary),
+                    floatArrayOf(0f, (mid - 0.16f).coerceAtLeast(0.02f), (mid + 0.16f).coerceAtMost(0.98f), 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            QrColorMode.RADIAL -> {
+                val r = (size * 0.5f * circleRadius.coerceIn(0.25f, 1.4f)).coerceAtLeast(32f)
+                RadialGradient(
+                    size / 2f,
+                    size / 2f,
+                    r,
+                    intArrayOf(primary, secondary),
+                    floatArrayOf(0.18f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        }
+    }
+
+    private fun isExcluded(
+        x: Int,
+        y: Int,
+        modules: Int,
+        centerIdx: Float,
+        clearHalf: Float,
+        hasIcon: Boolean
+    ): Boolean {
+        if (isInFinderPattern(x, y, modules)) return true
+        if (hasIcon && abs((x + 0.5f) - centerIdx) < clearHalf && abs((y + 0.5f) - centerIdx) < clearHalf) {
+            return true
+        }
+        return false
     }
 
     private fun isInFinderPattern(x: Int, y: Int, size: Int): Boolean {
@@ -285,54 +504,91 @@ object QrGenerator {
         left: Float,
         top: Float,
         moduleSize: Float,
-        outerColor: Int,
-        innerColor: Int
+        inkPaint: Paint,
+        style: QrModuleStyle
     ) {
         val outerSize = 7f * moduleSize
         val outerRect = RectF(left, top, left + outerSize, top + outerSize)
-        val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = outerColor
-            style = Paint.Style.FILL
-        }
-        canvas.drawRoundRect(outerRect, moduleSize * 1.9f, moduleSize * 1.9f, outerPaint)
-
         val cutRect = RectF(
             left + moduleSize,
             top + moduleSize,
             left + outerSize - moduleSize,
             top + outerSize - moduleSize
         )
-        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.FILL
-        }
-        canvas.drawRoundRect(cutRect, moduleSize * 1.25f, moduleSize * 1.25f, whitePaint)
-
         val dotRect = RectF(
             left + 2f * moduleSize,
             top + 2f * moduleSize,
             left + outerSize - 2f * moduleSize,
             top + outerSize - 2f * moduleSize
         )
-        val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = innerColor
-            style = Paint.Style.FILL
+        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.WHITE
+            this.style = Paint.Style.FILL
         }
-        canvas.drawRoundRect(dotRect, moduleSize * 0.95f, moduleSize * 0.95f, innerPaint)
-    }
 
-    private fun ensureDarkContrast(color: Int): Int {
-        val r = Color.red(color)
-        val g = Color.green(color)
-        val b = Color.blue(color)
-        val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-        return if (luminance > 0.36) Color.parseColor("#111114") else color
+        when (style) {
+            QrModuleStyle.CLASSIC -> {
+                canvas.drawRect(outerRect, inkPaint)
+                canvas.drawRect(cutRect, whitePaint)
+                canvas.drawRect(dotRect, inkPaint)
+            }
+            QrModuleStyle.DOT -> {
+                val c = outerSize / 2f
+                canvas.drawCircle(left + c, top + c, c, inkPaint)
+                canvas.drawCircle(left + c, top + c, c - moduleSize, whitePaint)
+                canvas.drawCircle(left + c, top + c, 1.5f * moduleSize, inkPaint)
+            }
+            QrModuleStyle.LEAF -> {
+                val rO = moduleSize * 2.2f
+                val rC = moduleSize * 1.6f
+                val rD = moduleSize * 1.15f
+                canvas.drawPath(Path().apply { addRoundRect(outerRect, floatArrayOf(rO, rO, 0f, 0f, rO, rO, 0f, 0f), Path.Direction.CW) }, inkPaint)
+                canvas.drawPath(Path().apply { addRoundRect(cutRect, floatArrayOf(rC, rC, 0f, 0f, rC, rC, 0f, 0f), Path.Direction.CW) }, whitePaint)
+                canvas.drawPath(Path().apply { addRoundRect(dotRect, floatArrayOf(rD, rD, 0f, 0f, rD, rD, 0f, 0f), Path.Direction.CW) }, inkPaint)
+            }
+            QrModuleStyle.RIBBON -> {
+                canvas.drawRoundRect(outerRect, moduleSize * 2.1f, moduleSize * 2.1f, inkPaint)
+                canvas.drawRoundRect(cutRect, moduleSize * 1.45f, moduleSize * 1.45f, whitePaint)
+                canvas.drawRoundRect(dotRect, moduleSize * 1.0f, moduleSize * 1.0f, inkPaint)
+            }
+            QrModuleStyle.PRISM -> {
+                val c = outerSize / 2f
+                val cx = left + c
+                val cy = top + c
+                fun diamond(half: Float, paint: Paint) {
+                    val path = Path().apply {
+                        val cut = half * 0.28f
+                        moveTo(cx - half + cut, cy - half)
+                        lineTo(cx + half - cut, cy - half)
+                        lineTo(cx + half, cy - half + cut)
+                        lineTo(cx + half, cy + half - cut)
+                        lineTo(cx + half - cut, cy + half)
+                        lineTo(cx - half + cut, cy + half)
+                        lineTo(cx - half, cy + half - cut)
+                        lineTo(cx - half, cy - half + cut)
+                        close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                diamond(3.5f * moduleSize, inkPaint)
+                diamond(2.5f * moduleSize, whitePaint)
+                diamond(1.5f * moduleSize, inkPaint)
+            }
+        }
     }
 
     /**
-     * Writes a QR PNG safely under `cacheDir/receipts/` (matching `file_paths.xml`)
-     * and returns a shareable chooser [Intent] without blocking the main thread.
+     * Keeps colors vibrant while ensuring dark enough contrast against pure white for instant UPI scanning.
      */
+    private fun ensureReadableAccent(color: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        if (hsv[2] > 0.68f) {
+            hsv[2] = 0.66f
+        }
+        return Color.HSVToColor(hsv)
+    }
+
     fun buildShareQrIntent(context: Context, bitmap: Bitmap, label: String): Intent? {
         return try {
             val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
@@ -369,9 +625,6 @@ object QrGenerator {
         }
     }
 
-    /**
-     * Shares a QR PNG safely using the app's configured FileProvider (`cacheDir/receipts/`).
-     */
     fun shareQrBitmap(context: Context, bitmap: Bitmap, label: String): Boolean {
         val chooser = buildShareQrIntent(context, bitmap, label) ?: return false
         return try {

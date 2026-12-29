@@ -523,6 +523,13 @@ class LocalAccountManager(private val context: Context?) {
                     put("label", q.label)
                     put("rawPayload", q.rawPayload)
                     put("createdAt", q.createdAt)
+                    put("qrStyle", q.qrStyle)
+                    put("qrColorMode", q.qrColorMode)
+                    if (q.qrPrimaryColor != null) put("qrPrimaryColor", q.qrPrimaryColor)
+                    if (q.qrSecondaryColor != null) put("qrSecondaryColor", q.qrSecondaryColor)
+                    put("qrRotationDeg", q.qrRotationDeg.toDouble())
+                    put("qrLinePosition", q.qrLinePosition.toDouble())
+                    put("qrCircleRadius", q.qrCircleRadius.toDouble())
                 })
             }
         })
@@ -646,7 +653,16 @@ class LocalAccountManager(private val context: Context?) {
                             upiId = o.optString("upiId"),
                             label = o.optString("label"),
                             rawPayload = rawPayload,
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                            qrStyle = o.optString("qrStyle", com.example.data.model.QrModuleStyle.CLASSIC.name)
+                                .ifBlank { com.example.data.model.QrModuleStyle.CLASSIC.name },
+                            qrColorMode = o.optString("qrColorMode", com.example.data.model.QrColorMode.LINEAR.name)
+                                .ifBlank { com.example.data.model.QrColorMode.LINEAR.name },
+                            qrPrimaryColor = if (o.has("qrPrimaryColor") && !o.isNull("qrPrimaryColor")) o.optInt("qrPrimaryColor") else null,
+                            qrSecondaryColor = if (o.has("qrSecondaryColor") && !o.isNull("qrSecondaryColor")) o.optInt("qrSecondaryColor") else null,
+                            qrRotationDeg = o.optDouble("qrRotationDeg", 45.0).toFloat().coerceIn(0f, 360f),
+                            qrLinePosition = o.optDouble("qrLinePosition", 0.5).toFloat().coerceIn(0f, 1f),
+                            qrCircleRadius = o.optDouble("qrCircleRadius", 0.85).toFloat().coerceIn(0.25f, 1.4f)
                         )
                     )
                 }

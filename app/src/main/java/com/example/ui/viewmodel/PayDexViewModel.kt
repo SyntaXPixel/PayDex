@@ -228,6 +228,9 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
     private val _showProfileSheet = MutableStateFlow(false)
     val showProfileSheet: StateFlow<Boolean> = _showProfileSheet.asStateFlow()
 
+    private val _showWalletSheet = MutableStateFlow(false)
+    val showWalletSheet: StateFlow<Boolean> = _showWalletSheet.asStateFlow()
+
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
 
@@ -644,7 +647,17 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
 
     fun openAnalytics() = navigateTo(ScreenState.ANALYTICS)
 
-    fun openMyQrs() = navigateTo(ScreenState.MY_QRS)
+    fun openMyQrs() {
+        _showWalletSheet.value = true
+    }
+
+    fun openWalletSheet() {
+        _showWalletSheet.value = true
+    }
+
+    fun closeWalletSheet() {
+        _showWalletSheet.value = false
+    }
 
     fun addSavedQr(item: SavedQrItem) {
         val clean = item.copy(
@@ -655,6 +668,20 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         )
         if (clean.rawPayload.isBlank()) return
         val updated = listOf(clean) + _savedQrs.value.filterNot { it.id == clean.id }
+        _savedQrs.value = updated
+        repository.saveSavedQrs(updated)
+        scheduleOfflineBackup()
+        scheduleDriveAutoBackup()
+    }
+
+    fun updateSavedQr(item: SavedQrItem) {
+        val current = _savedQrs.value
+        val idx = current.indexOfFirst { it.id == item.id }
+        if (idx < 0) {
+            addSavedQr(item)
+            return
+        }
+        val updated = current.toMutableList().apply { set(idx, item) }
         _savedQrs.value = updated
         repository.saveSavedQrs(updated)
         scheduleOfflineBackup()
@@ -976,6 +1003,10 @@ class PayDexViewModel(private val repository: PayDexRepository) : ViewModel() {
         }
         if (_showSwitchPayeeSheet.value) {
             _showSwitchPayeeSheet.value = false
+            return true
+        }
+        if (_showWalletSheet.value) {
+            _showWalletSheet.value = false
             return true
         }
         if (_showSettingsSheet.value) {
